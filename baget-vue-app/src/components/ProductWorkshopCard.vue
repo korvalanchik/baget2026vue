@@ -348,12 +348,16 @@ onMounted(reload)
           <p v-else-if="stopFinanceOptions[p.id]?.hasPriorSettlements">Усі джерела опрацьовано. Очікується підтвердження фіскалізації повернення.</p>
           <p v-else-if="stopFinanceOptions[p.id]?.hasAnySources" class="notice">Історичні надходження є, але доступний залишок для цього виробу не визначився. Потрібна бухгалтерська звірка; це не можна позначити як «кошти не надходили».</p>
         </section>
-        <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
-          <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : p.financialSettlement.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право на виріб за клієнтом.' : p.financialSettlement.decision === 'NO_PAYMENT' ? 'Підтверджено відсутність надходжень.' : 'Повернення коштів проведено.' }}</strong>
-          <p>Сума: {{ Number(p.financialSettlement.amount).toFixed(2) }} грн · Причина: {{ p.financialSettlement.reasonCode }}</p>
-          <p v-if="p.financialSettlement.decision === 'REFUND'">Статус ПРРО: {{ financePrroStatusLabel(p.financialSettlement.prroStatus) }}</p>
-          <p v-if="p.financialSettlement.note">{{ p.financialSettlement.note }}</p>
-          <p v-if="!p.financialSettled">Виріб залишатиметься у відмовах до підтвердження чека повернення.</p>
+        <section v-if="p.state === 'STOPPED' && p.financialSettlements?.length" class="stop-settlement settled">
+          <h4>Фінансові рішення за джерелами</h4>
+          <div v-for="settlement in p.financialSettlements" :key="settlement.id" class="settlement-source">
+            <strong>{{ settlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : settlement.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право на виріб за клієнтом.' : settlement.decision === 'NO_PAYMENT' ? 'Підтверджено відсутність надходжень.' : 'Повернення коштів проведено.' }}</strong>
+            <p v-if="settlement.sourceTransactionId">Джерело: {{ settlement.sourceType === 'ADVANCE' ? 'Аванс' : settlement.sourceType === 'ADVANCE_ALLOCATION' ? 'Зарахований аванс' : 'Оплата рахунку' }} №{{ settlement.sourceTransactionId }}</p>
+            <p>Сума: {{ Number(settlement.amount).toFixed(2) }} грн · Причина: {{ settlement.reasonCode }}</p>
+            <p v-if="settlement.decision === 'REFUND' && settlement.requiresPrro">Статус ПРРО: {{ financePrroStatusLabel(settlement.prroStatus) }}</p>
+            <p v-if="settlement.note">{{ settlement.note }}</p>
+          </div>
+          <p v-if="!p.financialSettled">Виріб залишатиметься у списку неврегульованих до підтвердження всіх повернень у ПРРО.</p>
         </section>
         <footer v-if="view.canEdit" class="actions">
           <button v-for="[state, label] in productActions(p)" :key="state" type="button" :disabled="busy || dirty" @click="transition(p, state)">{{ label }}</button>
