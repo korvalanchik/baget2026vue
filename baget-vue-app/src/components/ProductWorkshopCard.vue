@@ -122,6 +122,7 @@ function loadStopFinance(p) {
       decision: 'KEEP_ADVANCE',
       amount: String(source.maxSettlementAmount),
       reasonCode: 'COMPANY_FAULT',
+      paymentInstrument: source.paymentInstrument || '',
       note: '',
     }
   })
@@ -131,12 +132,20 @@ function selectedStopFinanceSource(p) {
   const draft = stopFinanceDrafts.value[p.id]
   return options?.sources?.find(item => String(item.sourceTransactionId) === String(draft?.sourceTransactionId))
 }
+function resetStopFinanceInstrument(p) {
+  const source = selectedStopFinanceSource(p)
+  if (stopFinanceDrafts.value[p.id]) stopFinanceDrafts.value[p.id].paymentInstrument = source?.paymentInstrument || ''
+}
 function saveStoppedFinance(p) {
   const draft = stopFinanceDrafts.value[p.id]
   const source = selectedStopFinanceSource(p)
   const amount = Number(draft?.amount)
   if (!source || !Number.isFinite(amount) || amount <= 0 || amount > Number(source.maxSettlementAmount)) {
     error.value = 'Оберіть джерело авансу та коректну суму в межах доступного залишку.'
+    return
+  }
+  if (source.requiresPaymentInstrument && !draft.paymentInstrument) {
+    error.value = 'Для старого банківського надходження вкажіть фактичний засіб оплати.'
     return
   }
   if (draft.decision === 'REFUND' && source.requiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
@@ -150,6 +159,7 @@ function saveStoppedFinance(p) {
       decision: draft.decision,
       amount: amount.toFixed(2),
       reasonCode: draft.reasonCode,
+      paymentInstrument: source.requiresPaymentInstrument ? draft.paymentInstrument : null,
       note: draft.note || '',
     })
     accept(data)
@@ -270,10 +280,19 @@ onMounted(reload)
             <p v-if="!stopFinanceOptions[p.id].sources?.length">Не знайдено авансових надходжень із підтвердженим джерелом коштів.</p>
             <template v-else>
               <label>Джерело авансу
-                <select v-model="stopFinanceDrafts[p.id].sourceTransactionId">
+                <select v-model="stopFinanceDrafts[p.id].sourceTransactionId" @change="resetStopFinanceInstrument(p)">
                   <option v-for="source in stopFinanceOptions[p.id].sources" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
                     №{{ source.sourceTransactionId }} · {{ source.accountName }} · {{ Number(source.originalAmount).toFixed(2) }} грн · залишок {{ Number(source.maxSettlementAmount).toFixed(2) }} грн
                   </option>
+                </select>
+              </label>
+              <label v-if="selectedStopFinanceSource(p)?.requiresPaymentInstrument">Фактичний засіб оплати старого банківського надходження
+                <select v-model="stopFinanceDrafts[p.id].paymentInstrument">
+                  <option value="">Оберіть засіб оплати</option>
+                  <option value="BANK_TRANSFER">Переказ на банківський рахунок за IBAN</option>
+                  <option value="CARD_POS">Картка через POS-термінал (ЕПЗ)</option>
+                  <option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option>
+                  <option value="QR_TRANSFER">Переказ через QR-код</option>
                 </select>
               </label>
               <label>Рішення
