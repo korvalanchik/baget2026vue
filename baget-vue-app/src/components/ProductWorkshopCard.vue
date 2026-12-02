@@ -127,6 +127,9 @@ function loadStopFinance(p) {
     }
   })
 }
+function stopFinanceSources(p) {
+  return (stopFinanceOptions.value[p.id]?.sources || []).filter(source => Number(source.maxSettlementAmount) > 0)
+}
 function selectedStopFinanceSource(p) {
   const options = stopFinanceOptions.value[p.id]
   const draft = stopFinanceDrafts.value[p.id]
@@ -284,11 +287,11 @@ onMounted(reload)
           <button v-if="!stopFinanceOptions[p.id]" type="button" :disabled="busy || dirty" @click="loadStopFinance(p)">Завантажити доступні аванси</button>
           <template v-else>
             <p>Доступний аванс: <strong>{{ Number(stopFinanceOptions[p.id].availableAdvance).toFixed(2) }} грн</strong>. Доступно для врегулювання: <strong>{{ Number(stopFinanceOptions[p.id].availableForSettlement).toFixed(2) }} грн</strong>.</p>
-            <p v-if="!stopFinanceOptions[p.id].sources?.length">Не знайдено авансових надходжень із підтвердженим джерелом коштів.</p>
+            <p v-if="!stopFinanceSources(p).length">Не знайдено авансових надходжень із підтвердженим джерелом коштів.</p>
             <template v-else>
               <label>Джерело авансу
                 <select v-model="stopFinanceDrafts[p.id].sourceTransactionId" @change="resetStopFinanceInstrument(p)">
-                  <option v-for="source in stopFinanceOptions[p.id].sources" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
+                  <option v-for="source in stopFinanceSources(p)" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
                     №{{ source.sourceTransactionId }} · {{ source.accountName }} · {{ Number(source.originalAmount).toFixed(2) }} грн · залишок {{ Number(source.maxSettlementAmount).toFixed(2) }} грн
                   </option>
                 </select>
