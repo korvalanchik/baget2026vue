@@ -40,7 +40,7 @@ export const workshopColumns = [
   { id: 'todo', title: 'Треба зробити', statuses: [1], color: '#cf943f' },
   { id: 'work', title: 'В роботі', statuses: [2], color: '#668bbd' },
   { id: 'done', title: 'Зроблено', statuses: [3, 6], color: '#60a086' },
-  { id: 'stopped', title: 'Відмова / неможливе виконання', statuses: [5, 10], color: '#b76767' },
+  { id: 'stopped', title: 'Відмова / неможливе виконання', statuses: [10], color: '#b76767' },
 ]
 export function millimeters(value) { return value == null ? '' : Math.round(Number(value) * 1000000) / 1000 }
 export function urgency(order, now = new Date()) {
