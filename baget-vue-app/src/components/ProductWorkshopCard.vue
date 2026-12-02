@@ -135,6 +135,15 @@ function selectedStopFinanceSource(p) {
   const draft = stopFinanceDrafts.value[p.id]
   return options?.sources?.find(item => String(item.sourceTransactionId) === String(draft?.sourceTransactionId))
 }
+function financePrroStatusLabel(status) {
+  return ({
+    NOT_REQUIRED: 'ПРРО не потрібен',
+    PENDING: 'Очікує фіскалізації',
+    FISCALIZED: 'Фіскалізовано',
+    REJECTED: 'Відхилено ДПС',
+    UNKNOWN_RESULT: 'Потрібна звірка з ДПС',
+  })[status] || status
+}
 function selectedStopFinanceRequiresPrro(p) {
   const source = selectedStopFinanceSource(p)
   const draft = stopFinanceDrafts.value[p.id]
@@ -340,7 +349,7 @@ onMounted(reload)
         <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
           <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : 'Повернення коштів проведено.' }}</strong>
           <p>Сума: {{ Number(p.financialSettlement.amount).toFixed(2) }} грн · Причина: {{ p.financialSettlement.reasonCode }}</p>
-          <p v-if="p.financialSettlement.decision === 'REFUND'">Статус ПРРО: {{ p.financialSettlement.prroStatus }}</p>
+          <p v-if="p.financialSettlement.decision === 'REFUND'">Статус ПРРО: {{ financePrroStatusLabel(p.financialSettlement.prroStatus) }}</p>
           <p v-if="p.financialSettlement.note">{{ p.financialSettlement.note }}</p>
           <p v-if="!p.financialSettled">Виріб залишатиметься у відмовах до підтвердження чека повернення.</p>
         </section>
