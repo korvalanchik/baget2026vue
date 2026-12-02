@@ -150,6 +150,7 @@ function saveStoppedFinance(p) {
   const draft = stopFinanceDrafts.value[p.id]
   const source = selectedStopFinanceSource(p)
   const amount = Number(draft?.amount)
+  const refundRequiresPrro = selectedStopFinanceRequiresPrro(p)
   if (!source || !Number.isFinite(amount) || amount <= 0 || amount > Number(source.maxSettlementAmount)) {
     error.value = 'Оберіть джерело авансу та коректну суму в межах доступного залишку.'
     return
@@ -158,7 +159,7 @@ function saveStoppedFinance(p) {
     error.value = 'Для старого банківського надходження вкажіть фактичний засіб оплати.'
     return
   }
-  if (draft.decision === 'REFUND' && selectedStopFinanceRequiresPrro(p) && source.originalPrroStatus !== 'FISCALIZED') {
+  if (draft.decision === 'REFUND' && refundRequiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
     error.value = 'Спочатку потрібно фіскалізувати початкове надходження. Повернення без ПРРО недоступне.'
     return
   }
@@ -175,7 +176,7 @@ function saveStoppedFinance(p) {
     accept(data)
     message.value = draft.decision === 'KEEP_ADVANCE'
       ? 'Аванс залишено на балансі клієнта.'
-      : source.requiresPrro
+      : refundRequiresPrro
         ? 'Повернення коштів проведено. Чек повернення ще потрібно фіскалізувати.'
         : 'Повернення коштів проведено без ПРРО: початкове надходження було банківським переказом.'
   })
