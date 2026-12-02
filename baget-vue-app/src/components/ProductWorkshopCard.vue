@@ -344,6 +344,7 @@ onMounted(reload)
               {{ stopFinanceDrafts[p.id].decision === 'NO_PAYMENT' ? 'Підтвердити: коштів не надходило' : stopFinanceDrafts[p.id].decision === 'REFUND' ? 'Повернути це надходження' : stopFinanceDrafts[p.id].decision === 'KEEP_PAYMENT' ? 'Залишити оплату за клієнтом' : 'Залишити аванс клієнта' }}
             </button>
           </template>
+          <p v-else-if="stopFinanceOptions[p.id]?.unlinkedAdvanceAllocations > 0" class="notice">Є історичні зарахування авансу без зв'язку з початковим надходженням. Бухгалтер має звірити їх вручну; підтверджувати відсутність платежів або повертати кошти без такої звірки не можна.</p>
           <p v-else-if="stopFinanceOptions[p.id]?.hasPriorSettlements">Усі джерела опрацьовано. Очікується підтвердження фіскалізації повернення.</p>
         </section>
         <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
