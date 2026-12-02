@@ -227,7 +227,7 @@ onMounted(reload)
       <nav v-if="products.length > 1" class="product-tabs" aria-label="Вироби замовлення"><button v-for="(product, index) in products" :key="product.id" type="button" :class="{ active: activeProductId === product.id, changed: changed(product) }" @click="activeProductId = product.id"><span>Виріб {{ index + 1 }}</span><small>{{ product.name || 'Без назви' }}</small><i v-if="changed(product)" aria-label="Є незбережені зміни"></i></button></nav>
       <article v-for="p in activeProducts" :key="p.id" class="product">
         <header><h4>{{ p.name || `Виріб ${productNumber(p)}` }} · Замовлення № {{ orderNo }}</h4><strong>{{ productStates[p.state] || p.state }}</strong></header>
-        <p>Майстер: {{ p.master || 'ще не прийнято' }} · Прийнято: {{ date(p.acceptedAt) }}<span v-if="p.completedAt"> · Завершено: {{ date(p.completedAt) }}</span></p>
+        <p>Майстер: {{ p.master || 'ще не прийнято' }} · Прийнято: {{ date(p.acceptedAt) }} · Виробництво: {{ p.productionStarted ? 'розпочато' : 'ще не починалося' }}<span v-if="p.completedAt"> · Завершено: {{ date(p.completedAt) }}</span></p>
         <div class="document-actions"><button type="button" :disabled="busy || dirty" @click="printDocument(p, 'sheet')">Друк робочого листа / PDF</button><button v-if="p.confirmed && p.state === 'COMPLETED' && !p.rework?.active" type="button" :disabled="busy || dirty" @click="printDocument(p, 'label')">Етикетка з QR</button><small>Друк збережених даних. Етикетка — після завершення виробу.</small></div>
         <WorkshopProductOverview :product="p" :header="orderHeader" :dirty="changed(p)" />
         <div class="measurements">
