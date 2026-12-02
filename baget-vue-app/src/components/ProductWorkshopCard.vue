@@ -29,6 +29,7 @@ watch(busy, value => emit('busy', value), { flush: 'sync' })
 function accept(data) {
   reworkDirty.value = {}
   measurements.value = {}
+  stoppedMaterialDrafts.value = {}
   view.value = data
   products.value = data.products.map(productDraft)
   baselines.value = Object.fromEntries(products.value.map(p => [p.id, draftKey(p)]))
