@@ -162,6 +162,24 @@ export function submitPrroPaymentCheck(token, paymentRequestKey, request) {
   });
 }
 
+export function getPrroRecentRefunds(token, branchNo) {
+  return adminRequest(token, `/api/prro/refunds/recent?branchNo=${Number(branchNo)}`);
+}
+
+export function preparePrroRefundCheck(token, refundTransactionId, request) {
+  return adminRequest(token, `/api/prro/refunds/${Number(refundTransactionId)}/prepare-check`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function submitPrroRefundCheck(token, refundTransactionId, request) {
+  return adminRequest(token, `/api/prro/refunds/${Number(refundTransactionId)}/submit-check`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
 export function getPrroFiscalDocuments(token, filters = {}) {
   const params = new URLSearchParams();
   if (filters.branchNo != null) params.set("branchNo", String(Number(filters.branchNo)));
