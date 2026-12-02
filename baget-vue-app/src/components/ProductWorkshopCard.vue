@@ -12,7 +12,7 @@ import { productStates, productEditable, productActions, correctionPayload, prod
 const props = defineProps({ session: { type: Object, required: true }, orderNo: { type: Number, required: true }, orderHeader: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['changed', 'dirty', 'busy'])
 const view = ref(null), products = ref([]), baselines = ref({}), working = ref(false), error = ref(''), message = ref('')
-const measurements = ref({}), stoppedMaterialDrafts = ref({})
+const measurements = ref({}), stoppedMaterialDrafts = ref({}), stopFinanceOptions = ref({}), stopFinanceDrafts = ref({})
 const activeProductId = ref(null)
 const reworkDirty = ref({}), childBusy = ref({})
 const busy = computed(() => working.value || Object.values(childBusy.value).some(Boolean))
@@ -30,6 +30,8 @@ function accept(data) {
   reworkDirty.value = {}
   measurements.value = {}
   stoppedMaterialDrafts.value = {}
+  stopFinanceOptions.value = {}
+  stopFinanceDrafts.value = {}
   view.value = data
   products.value = data.products.map(productDraft)
   baselines.value = Object.fromEntries(products.value.map(p => [p.id, draftKey(p)]))
@@ -107,6 +109,55 @@ function saveStoppedMaterials(p) {
     }))
     delete stoppedMaterialDrafts.value[p.id]
     message.value = 'Матеріали врегульовано. Невикористаний придатний залишок не оприбутковувався повторно.'
+  })
+}
+
+function loadStopFinance(p) {
+  return run(async () => {
+    const data = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance-options`)
+    stopFinanceOptions.value[p.id] = data
+    const source = data.sources?.find(item => Number(item.maxSettlementAmount) > 0)
+    if (source) stopFinanceDrafts.value[p.id] = {
+      sourceTransactionId: String(source.sourceTransactionId),
+      decision: 'KEEP_ADVANCE',
+      amount: String(source.maxSettlementAmount),
+      reasonCode: 'COMPANY_FAULT',
+      note: '',
+    }
+  })
+}
+function selectedStopFinanceSource(p) {
+  const options = stopFinanceOptions.value[p.id]
+  const draft = stopFinanceDrafts.value[p.id]
+  return options?.sources?.find(item => String(item.sourceTransactionId) === String(draft?.sourceTransactionId))
+}
+function saveStoppedFinance(p) {
+  const draft = stopFinanceDrafts.value[p.id]
+  const source = selectedStopFinanceSource(p)
+  const amount = Number(draft?.amount)
+  if (!source || !Number.isFinite(amount) || amount <= 0 || amount > Number(source.maxSettlementAmount)) {
+    error.value = 'Оберіть джерело авансу та коректну суму в межах доступного залишку.'
+    return
+  }
+  if (draft.decision === 'REFUND' && source.requiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
+    error.value = 'Спочатку потрібно фіскалізувати початкове надходження. Повернення без ПРРО недоступне.'
+    return
+  }
+  return run(async () => {
+    const data = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance`, 'POST', {
+      expectedRevision: view.value.revision,
+      sourceTransactionId: Number(draft.sourceTransactionId),
+      decision: draft.decision,
+      amount: amount.toFixed(2),
+      reasonCode: draft.reasonCode,
+      note: draft.note || '',
+    })
+    accept(data)
+    message.value = draft.decision === 'KEEP_ADVANCE'
+      ? 'Аванс залишено на балансі клієнта.'
+      : source.requiresPrro
+        ? 'Повернення коштів проведено. Чек повернення ще потрібно фіскалізувати.'
+        : 'Повернення коштів проведено без ПРРО: початкове надходження було банківським переказом.'
   })
 }
 function finish(p) {
@@ -209,6 +260,60 @@ onMounted(reload)
           <p v-for="line in p.materialSettlements" :key="line.partNo">{{ line.partNo }}: узято {{ line.taken }}, використано {{ line.used }}, повернуто {{ line.returned }}, списано {{ line.scrapped }}.</p>
           <p>Наступний крок — фінансове врегулювання клієнта.</p>
         </section>
+
+        <section v-if="p.state === 'STOPPED' && p.materialSettled && !p.financialSettled && view.canSettleFinance" class="stop-settlement finance-settlement">
+          <h4>Фінансове врегулювання</h4>
+          <p>Оберіть авансове надходження, з якого врегульовуємо кошти. Можна залишити суму на балансі клієнта або повернути її з того самого касового чи банківського рахунку.</p>
+          <button v-if="!stopFinanceOptions[p.id]" type="button" :disabled="busy || dirty" @click="loadStopFinance(p)">Завантажити доступні аванси</button>
+          <template v-else>
+            <p>Доступний аванс: <strong>{{ Number(stopFinanceOptions[p.id].availableAdvance).toFixed(2) }} грн</strong>. Доступно для врегулювання: <strong>{{ Number(stopFinanceOptions[p.id].availableForSettlement).toFixed(2) }} грн</strong>.</p>
+            <p v-if="!stopFinanceOptions[p.id].sources?.length">Не знайдено авансових надходжень із підтвердженим джерелом коштів.</p>
+            <template v-else>
+              <label>Джерело авансу
+                <select v-model="stopFinanceDrafts[p.id].sourceTransactionId">
+                  <option v-for="source in stopFinanceOptions[p.id].sources" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
+                    №{{ source.sourceTransactionId }} · {{ source.accountName }} · {{ Number(source.originalAmount).toFixed(2) }} грн · залишок {{ Number(source.maxSettlementAmount).toFixed(2) }} грн
+                  </option>
+                </select>
+              </label>
+              <label>Рішення
+                <select v-model="stopFinanceDrafts[p.id].decision">
+                  <option value="KEEP_ADVANCE">Залишити аванс на балансі клієнта</option>
+                  <option value="REFUND">Повернути кошти клієнту</option>
+                </select>
+              </label>
+              <p v-if="selectedStopFinanceSource(p)?.requiresPrro && selectedStopFinanceSource(p)?.originalPrroStatus !== 'FISCALIZED'" class="notice">
+                Початкове надходження потребує ПРРО, але чек ще не має підтвердженого статусу FISCALIZED. Повернення буде заблоковане до фіскалізації початкового чека.
+              </p>
+              <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceSource(p)?.requiresPrro" class="notice">
+                Після проведення повернення потрібно окремо сформувати й надіслати чек повернення до ДПС.
+              </p>
+              <label>Сума, грн
+                <input v-model="stopFinanceDrafts[p.id].amount" type="number" min="0.01" step="0.01" :max="selectedStopFinanceSource(p)?.maxSettlementAmount || 0">
+              </label>
+              <label>Причина
+                <select v-model="stopFinanceDrafts[p.id].reasonCode">
+                  <option value="COMPANY_FAULT">Вина підприємства</option>
+                  <option value="CLIENT_REQUEST">Звернення клієнта</option>
+                  <option value="OTHER">Інша причина</option>
+                </select>
+              </label>
+              <label>Коментар
+                <input v-model="stopFinanceDrafts[p.id].note" type="text" maxlength="1000">
+              </label>
+              <button type="button" :disabled="busy || dirty || !selectedStopFinanceSource(p)" @click="saveStoppedFinance(p)">
+                {{ stopFinanceDrafts[p.id].decision === 'REFUND' ? 'Провести повернення коштів' : 'Залишити аванс клієнту' }}
+              </button>
+            </template>
+          </template>
+        </section>
+        <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
+          <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : 'Повернення коштів проведено.' }}</strong>
+          <p>Сума: {{ Number(p.financialSettlement.amount).toFixed(2) }} грн · Причина: {{ p.financialSettlement.reasonCode }}</p>
+          <p v-if="p.financialSettlement.decision === 'REFUND'">Статус ПРРО: {{ p.financialSettlement.prroStatus }}</p>
+          <p v-if="p.financialSettlement.note">{{ p.financialSettlement.note }}</p>
+          <p v-if="!p.financialSettled">Виріб залишатиметься у відмовах до підтвердження чека повернення.</p>
+        </section>
         <footer v-if="view.canEdit" class="actions">
           <button v-for="[state, label] in productActions(p)" :key="state" type="button" :disabled="busy || dirty" @click="transition(p, state)">{{ label }}</button>
           <button v-if="productEditable(p, view.canEdit)" type="button" :disabled="busy || !changed(p) || othersDirty(p)" @click="save(p)">Зберегти</button>
@@ -238,6 +343,6 @@ onMounted(reload)
 .branch-dimensions{background:#eef5fa;border:1px solid #cbdde9;border-radius:8px;padding:12px;margin:12px 0}.branch-dimensions p{margin:6px 0}
 .product-workshop{font-size:13px}.product-tabs{display:flex;gap:8px;overflow:auto;margin:14px 0}.product-tabs button{position:relative;min-width:145px;text-align:left;background:#f5f7fa;color:#526278}.product-tabs button.active{background:#e7f1f2;border-color:#185c63;color:#163d43}.product-tabs button.changed{border-color:#cf943f}.product-tabs button span,.product-tabs button small{display:block}.product-tabs button small{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}.product-tabs button i{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%;background:#cf943f}.product-workshop header,.actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.work-help,.advanced-actions{margin:14px 0;padding:10px 12px;border:1px solid #dfe5eb;border-radius:8px;background:#f8fafc}.work-help summary,.advanced-actions summary{cursor:pointer;font-weight:700}.work-help p{margin:8px 0 0}.advanced-actions button{margin:10px 8px 0 0}.actions{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid #dfe5eb;padding:12px;margin:18px -16px -16px}.primary-action{background:#185c63!important;color:#fff}.product{border:1px solid #dfe5eb;border-radius:10px;padding:16px;margin:18px 0}.product h4{margin:0}.product p{line-height:1.6;color:#526278}.measurements{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}label{display:grid;gap:6px}.note textarea{width:100%;box-sizing:border-box;resize:vertical}input,textarea,button{font:inherit;padding:8px;border:1px solid #cbd5df;border-radius:6px}input{width:105px}button{background:#f5f7fa;cursor:pointer}button:disabled,input:disabled{opacity:.6;cursor:default}.actions{justify-content:flex-start;margin:14px 0}.table-wrap{overflow:auto;margin:14px 0}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e8ee}small{display:block;color:#69798a}details{margin:12px 0}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}[role=alert]{color:#a32929}[role=status]{color:#22663b}.notice{color:#97601c}li{margin-bottom:10px}input:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid #cf943f;outline-offset:2px}
 
-.stop-settlement{border:1px solid #d7b8a0;background:#fff8f1;border-radius:8px;padding:12px;margin:16px 0}.stop-settlement h4{margin:0 0 8px}.stop-settlement p{font-size:12px}.stop-material-row{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:8px;padding:10px 0;border-top:1px solid #ead8c9}.stop-material-row strong{grid-column:1/-1}.stop-material-row input{width:100%;box-sizing:border-box}.stop-material-row .stop-note{grid-column:1/-1}.stop-settlement.settled{background:#f1f7f3;border-color:#bfd5c5}@media(max-width:650px){.stop-material-row{grid-template-columns:1fr 1fr}}.document-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.document-actions button{min-height:44px;background:#185c63;color:white}.document-actions small{flex-basis:100%}.consumption-title{margin-top:20px!important}.quantity-changed{background:#fff5df}.difference-help{font-size:12px}.table-wrap input{box-sizing:border-box;max-width:100%}
+.stop-settlement{border:1px solid #d7b8a0;background:#fff8f1;border-radius:8px;padding:12px;margin:16px 0}.stop-settlement h4{margin:0 0 8px}.stop-settlement p{font-size:12px}.stop-material-row{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:8px;padding:10px 0;border-top:1px solid #ead8c9}.stop-material-row strong{grid-column:1/-1}.stop-material-row input{width:100%;box-sizing:border-box}.stop-material-row .stop-note{grid-column:1/-1}.stop-settlement.settled{background:#f1f7f3;border-color:#bfd5c5}.finance-settlement label{margin:10px 0}.finance-settlement select,.finance-settlement input{width:100%;max-width:520px;box-sizing:border-box}.finance-settlement button{margin-top:8px}@media(max-width:650px){.stop-material-row{grid-template-columns:1fr 1fr}}.document-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.document-actions button{min-height:44px;background:#185c63;color:white}.document-actions small{flex-basis:100%}.consumption-title{margin-top:20px!important}.quantity-changed{background:#fff5df}.difference-help{font-size:12px}.table-wrap input{box-sizing:border-box;max-width:100%}
 @media(max-width:650px){.product-tabs{margin:12px 0}.product-tabs button{min-width:130px}.product{padding:10px}.product-workshop button{min-height:44px}.measurements{display:grid;grid-template-columns:1fr;width:100%}.measurements input{width:100%;box-sizing:border-box}.table-wrap{overflow:visible}.table-wrap table,.table-wrap tbody{display:block}.table-wrap thead{display:none}.table-wrap tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid #d8e2e8;border-radius:8px;padding:10px;margin-bottom:10px}.table-wrap td{display:block;padding:0;border:0;min-width:0}.table-wrap td:first-child{grid-column:1/-1;font-weight:600}.table-wrap td::before{content:attr(data-label);display:block;font-size:11px;color:#526571;font-weight:400;margin-bottom:4px}.table-wrap td:first-child::before{display:none}.table-wrap input{width:100%;min-height:44px;font-size:16px}.document-actions button{flex:1 1 180px}}
 </style>
