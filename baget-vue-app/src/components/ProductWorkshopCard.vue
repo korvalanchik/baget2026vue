@@ -147,7 +147,7 @@ function financePrroStatusLabel(status) {
 function selectedStopFinanceRequiresPrro(p) {
   const source = selectedStopFinanceSource(p), draft = stopFinanceDrafts.value[p.id]
   if (!source) return false
-  return source.requiresPaymentInstrument ? draft?.paymentInstrument !== 'BANK_TRANSFER' : !!source.requiresPrro
+  return source.requiresPaymentInstrument ? true : !!source.requiresPrro
 }
 function resetStopFinanceInstrument(p) {
   const source = selectedStopFinanceSource(p), draft = stopFinanceDrafts.value[p.id]
@@ -312,7 +312,7 @@ onMounted(reload)
             </label>
             <label v-if="selectedStopFinanceSource(p)?.requiresPaymentInstrument">Початковий засіб безготівкової оплати
               <select v-model="stopFinanceDrafts[p.id].paymentInstrument">
-                <option value="">Оберіть засіб оплати</option><option value="BANK_TRANSFER">Переказ за IBAN</option>
+                <option value="">Оберіть засіб оплати</option>
                 <option value="CARD_POS">Картка через POS</option><option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option><option value="QR_TRANSFER">QR-переказ</option>
               </select>
             </label>
