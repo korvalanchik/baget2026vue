@@ -130,7 +130,7 @@ function prepareStopFinanceDraft(p, data) {
   else delete stopFinanceDrafts.value[p.id]
 }
 function loadStopFinance(p) {
-  return run(async () => prepareStopFinanceDraft(p, await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance-options\`)))
+  return run(async () => prepareStopFinanceDraft(p, await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance-options`)))
 }
 function stopFinanceSources(p) { return (stopFinanceOptions.value[p.id]?.sources || []).filter(x => Number(x.maxSettlementAmount) > 0) }
 function stopRefundIsCash(p) { return ['BRANCH_CASH', 'CENTRAL_CASH'].includes(selectedStopFinanceSource(p)?.accountKind) }
@@ -170,7 +170,7 @@ function saveStoppedFinance(p) {
     if (draft.decision === 'REFUND' && requiresPrro && source.originalPrroStatus !== 'FISCALIZED') { error.value = 'Спочатку фіскалізуйте початкове надходження.'; return }
   }
   return run(async () => {
-    const data = await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance\`, 'POST', {
+    const data = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance`, 'POST', {
       expectedRevision: view.value.revision, sourceTransactionId: noPayment ? null : Number(draft.sourceTransactionId),
       decision: draft.decision, amount: noPayment ? '0.00' : amount.toFixed(2), reasonCode: draft.reasonCode,
       paymentInstrument: source?.requiresPaymentInstrument ? draft.paymentInstrument : null,
@@ -179,7 +179,7 @@ function saveStoppedFinance(p) {
     accept(data)
     const current = data.products.find(x => x.id === p.id)
     if (current && !current.financialSettled && !noPayment) {
-      const options = await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance-options\`)
+      const options = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance-options`)
       prepareStopFinanceDraft(current, options)
       message.value = options.sources?.length ? 'Джерело врегульовано. Опрацюйте наступне надходження.' : 'Очікується підтвердження фіскалізації повернення.'
     } else message.value = noPayment ? 'Зафіксовано відсутність надходжень.' :
@@ -344,6 +344,7 @@ onMounted(reload)
               {{ stopFinanceDrafts[p.id].decision === 'NO_PAYMENT' ? 'Підтвердити: коштів не надходило' : stopFinanceDrafts[p.id].decision === 'REFUND' ? 'Повернути це надходження' : stopFinanceDrafts[p.id].decision === 'KEEP_PAYMENT' ? 'Залишити оплату за клієнтом' : 'Залишити аванс клієнта' }}
             </button>
           </template>
+          <p v-else-if="stopFinanceOptions[p.id]?.hasPriorSettlements">Усі джерела опрацьовано. Очікується підтвердження фіскалізації повернення.</p>
         </section>
         <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
           <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : p.financialSettlement.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право на виріб за клієнтом.' : p.financialSettlement.decision === 'NO_PAYMENT' ? 'Підтверджено відсутність надходжень.' : 'Повернення коштів проведено.' }}</strong>
