@@ -48,7 +48,7 @@ async function toggleIssue(orderNo, event) {
  if (button.isConnected) window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' })
 }
 function closeIssue() { issueOrder.value = null; issueLocked.value = false }
-const canInitiateClientStop = computed(() => props.session.roles.some(role => ['ROLE_ADMIN','ROLE_SELLER'].includes(role)))
+const canInitiateClientStop = computed(() => props.session.roles.some(role => ['ROLE_ADMIN','ROLE_SELLER','ROLE_MANAGER','ROLE_LEVEL2'].includes(role)))
 async function refreshStopRequest(orderNo) {
   if (saving.value) return
   saving.value = true; error.value = ''
