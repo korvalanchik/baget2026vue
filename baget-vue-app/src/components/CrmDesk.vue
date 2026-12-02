@@ -141,7 +141,11 @@ async function open(row) {
   saving.value = true; error.value = ''; notice.value = ''
   try {
     const result = await api(`/customers/${row.customerId}/branches/${row.branchNo}`)
-    closeIssue(); selected.value = row; detail.value = result; historyPage.value = 0; resetForm(); cardTab.value = filters.tab === 'READY' ? 'orders' : isSettlement.value ? 'invoices' : 'contact'; showLinks.value = false; await nextTick(); cardElement.value?.focus({ preventScroll: true }); cardElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    closeIssue(); selected.value = row; detail.value = result; stopRequestsByOrder.value = {}; historyPage.value = 0; resetForm(); cardTab.value = filters.tab === 'READY' ? 'orders' : isSettlement.value ? 'invoices' : 'contact'; showLinks.value = false
+    const stoppedOrders = groupedOrders((result.orders || []).slice(0, 200)).filter(order => order.products.some(product => product.state === 'STOPPED'))
+    const histories = await Promise.allSettled(stoppedOrders.map(async order => [order.orderNo, await loadWorkshopStopRequests(props.session.token, order.orderNo)]))
+    stopRequestsByOrder.value = Object.fromEntries(histories.filter(item => item.status === 'fulfilled').map(item => item.value))
+    await nextTick(); cardElement.value?.focus({ preventScroll: true }); cardElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (e) { error.value = e.message } finally { saving.value = false }
 }
 function close() { if (saving.value || (dirty.value && !window.confirm('Відкинути незбережений запис?'))) return; selected.value = null; detail.value = null; nextTick(() => listElement.value?.focus()) }
