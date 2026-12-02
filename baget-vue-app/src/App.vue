@@ -119,7 +119,8 @@ function completeLogin(newSession) {
 }
 function taskNavigate(target) {
   target = financeTarget(target);
-  if (!allowedNavigation.value.some(item => item.id === target.section)) return;
+  const financeOrderContext = target.section === "workshop" && target.orderNo && canAccess(session.value, "finance:read");
+  if (!allowedNavigation.value.some(item => item.id === target.section) && !financeOrderContext) return;
   taskContext.value = target;
   activeSection.value = target.section;
   closeMenu();
@@ -209,9 +210,9 @@ function signOut() {
       <FrameSamplesDesk v-else-if="activeSection === 'samples' && canAccess(session, 'samples:read')" :session="session" />
       <BranchOrdersDesk v-else-if="activeSection === 'orders' && canAccess(session, 'orders:read')" :session="session" :initial-tab="taskContext?.tab" :initial-order-no="taskContext?.orderNo" />
       <DeskLayout v-else-if="activeSection === 'cash' && canAcceptCustomerPayment(session)" title="Каси та рахунки" description="Щоденна робота з коштами філій та центральної каси."><CashDesk :session="session" @open-purchase="taskNavigate({ section: 'finance', tab: 'purchases', receiptId: $event })" /></DeskLayout>
-      <FinanceDesk v-else-if="activeSection === 'finance' && canAcceptCustomerPayment(session)" :session="session" :initial-tab="taskContext?.tab" :initial-receipt-id="taskContext?.receiptId" />
+      <FinanceDesk v-else-if="activeSection === 'finance' && canAcceptCustomerPayment(session)" :session="session" :initial-tab="taskContext?.tab" :initial-receipt-id="taskContext?.receiptId" @open-workshop-order="taskNavigate({ section: 'workshop', orderNo: $event })" />
       <CustomersDesk v-else-if="activeSection === 'customers' && canAccess(session, 'customers:crm:read')" :session="session" :initial-customer="taskContext?.customer" />
-      <WorkshopDesk v-else-if="activeSection === 'workshop' && canAccess(session, 'workshop:read')" :session="session" :initial-order-no="taskContext?.orderNo" @open-finance="activeSection = 'customers'" />
+      <WorkshopDesk v-else-if="activeSection === 'workshop' && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))" :session="session" :initial-order-no="taskContext?.orderNo" @open-finance="activeSection = 'customers'" />
       <AccountantDesk v-else-if="activeSection === 'accountant' && canAccess(session, 'finance:read')" :session="session" :initial-tab="taskContext?.tab" />
       <MaterialsDesk v-else-if="activeSection === 'materials' && canAccess(session, 'materials:read')" :session="session" />
       <WarehouseDesk v-else-if="activeSection === 'warehouse' && canAccess(session, 'materials:read')" :session="session" />

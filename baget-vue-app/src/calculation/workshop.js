@@ -10,10 +10,10 @@ export function productEditable(product, canEdit) {
 export function productActions(product) {
   if (product.confirmed || product.rework?.active) return []
   const choices = {
-    WAITING: [['ACCEPTED', 'Прийняти від філії']],
-    ACCEPTED: [['IN_PROGRESS', 'Почати роботу'], ['PAUSED', 'Призупинити']],
-    IN_PROGRESS: [['PAUSED', 'Призупинити']],
-    PAUSED: [['IN_PROGRESS', 'Відновити роботу']],
+    WAITING: [['ACCEPTED', 'Прийняти від філії'], ['STOPPED', 'Припинити виконання']],
+    ACCEPTED: [['IN_PROGRESS', 'Почати роботу'], ['PAUSED', 'Призупинити'], ['STOPPED', 'Припинити виконання']],
+    IN_PROGRESS: [['PAUSED', 'Призупинити'], ['STOPPED', 'Припинити виконання']],
+    PAUSED: [['IN_PROGRESS', 'Відновити роботу'], ['STOPPED', 'Припинити виконання']],
   }
   return choices[product.state] || []
 }
