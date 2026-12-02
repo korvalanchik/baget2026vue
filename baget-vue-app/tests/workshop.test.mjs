@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { correctionPayload, productActions, productEditable, productDraft, draftKey } from '../src/calculation/workshop.js'
+import { workshopColumns } from '../src/services/workshop.js'
 const make = () => productDraft({ id: 10, state: 'IN_PROGRESS', confirmed: false, widthMm: 300, heightMm: 400, note: 'Переміряв', lines: [{ itemNo: 1, actual: 0, unit: 'METER', widthMm: null, heightMm: null }] })
 test('product correction carries only its lines and current order revision', () => {
   const payload = correctionPayload({ revision: 7 }, make())
@@ -21,9 +22,9 @@ test('confirmed products have no editing or transition actions', () => {
   assert.equal(productEditable(p, true), false); assert.deepEqual(productActions(p), [])
 })
 test('waiting needs acceptance and paused needs resume', () => {
-  const p = make(); p.state = 'WAITING'; assert.deepEqual(productActions(p).map(x => x[0]), ['ACCEPTED'])
+  const p = make(); p.state = 'WAITING'; assert.deepEqual(productActions(p).map(x => x[0]), ['ACCEPTED', 'STOPPED'])
   assert.equal(productEditable(p, true), false)
-  p.state = 'PAUSED'; assert.deepEqual(productActions(p).map(x => x[0]), ['IN_PROGRESS']); assert.equal(productEditable(p, true), false)
+  p.state = 'PAUSED'; assert.deepEqual(productActions(p).map(x => x[0]), ['IN_PROGRESS', 'STOPPED']); assert.equal(productEditable(p, true), false)
 })
 test('draft changes are independent and zero consumption is preserved', () => {
   const a = make(), b = make(), before = draftKey(b)
@@ -39,4 +40,9 @@ test('stopped products expose stop action and cannot be reopened', async () => {
   }
   assert.deepEqual(productActions({ state: 'STOPPED' }), [])
   assert.deepEqual(productActions({ state: 'COMPLETED', confirmed: true }), [])
+})
+
+test('settled cancellations are removed from the active refusal column', () => {
+  const stopped = workshopColumns.find(column => column.id === 'stopped')
+  assert.deepEqual(stopped.statuses, [10])
 })
