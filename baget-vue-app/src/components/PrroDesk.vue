@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { getPrroBranches, getPrroDeviceForBranch, getPrroShiftStatus, inspectLastPrroCheck, inspectRro, preparePrroShiftOpen, submitPrroShiftOpen, cancelPrroPreparedShiftOpen, preparePrroShiftClose, submitPrroShiftClose, getPrroRecentPayments, preparePrroPaymentCheck, submitPrroPaymentCheck, getPrroFiscalDocuments, getPrroFiscalDocument, getPrroReceiptDetails, getPrroReceiptQr } from "../services/prro.js";
+import { getPrroBranches, getPrroDeviceForBranch, getPrroShiftStatus, inspectLastPrroCheck, inspectRro, preparePrroShiftOpen, submitPrroShiftOpen, cancelPrroPreparedShiftOpen, preparePrroShiftClose, submitPrroShiftClose, getPrroRecentPayments, preparePrroPaymentCheck, submitPrroPaymentCheck, getPrroRecentRefunds, preparePrroRefundCheck, submitPrroRefundCheck, getPrroFiscalDocuments, getPrroFiscalDocument, getPrroReceiptDetails, getPrroReceiptQr } from "../services/prro.js";
 
 const props = defineProps({ session: { type: Object, required: true } });
 const canRunDiagnostics = computed(() => props.session.roles?.some(role => ["ROLE_ADMIN", "ROLE_SENIOR_CASHIER"].includes(role)) === true);
@@ -32,6 +32,9 @@ const canPrintReceipt = computed(() => !!receiptPrintData.value);
 const zReportPrintData = ref(null);
 const canPrintZReport = computed(() => !!zReportPrintData.value);
 const recentPayments = ref([]);
+const recentRefunds = ref([]);
+const refundCheckError = ref("");
+const activeRefundTransactionId = ref(null);
 const legacyPaymentInstruments = ref({});
 const paymentCheckError = ref("");
 const fiscalDocuments = ref([]);
@@ -151,6 +154,8 @@ async function loadDeviceForBranch() {
   shiftCloseResult.value = null;
   shiftCloseIdempotencyKey.value = "";
   recentPayments.value = [];
+  recentRefunds.value = [];
+  refundCheckError.value = "";
   paymentCheckError.value = "";
   fiscalDocuments.value = [];
   fiscalDocumentsError.value = "";
@@ -163,7 +168,7 @@ async function loadDeviceForBranch() {
     const device = await getPrroDeviceForBranch(props.session.token, selectedBranch);
     fiscalNumber.value = device.fiscalNumber;
     deviceName.value = device.displayName;
-    await Promise.all([loadRecentPayments(), loadFiscalDocuments(true), loadReceiptDetails()]);
+    await Promise.all([loadRecentPayments(), loadRecentRefunds(), loadFiscalDocuments(true), loadReceiptDetails()]);
   } catch (e) {
     if (e.status !== 404) error.value = e.message || "Не вдалося завантажити налаштування каси.";
   }
@@ -338,6 +343,18 @@ async function loadRecentPayments() {
   }
 }
 
+async function loadRecentRefunds() {
+  const selectedBranch = branchNo.value.trim();
+  recentRefunds.value = [];
+  refundCheckError.value = "";
+  if (!selectedBranch) return;
+  try {
+    recentRefunds.value = await getPrroRecentRefunds(props.session.token, selectedBranch);
+  } catch (e) {
+    refundCheckError.value = e.message || "Не вдалося завантажити повернення для фіскалізації.";
+  }
+}
+
 function paymentOperationLabel(status) {
   return ({
     NOT_PREPARED: "Очікує підготовки",
@@ -394,6 +411,7 @@ function fiscalDocumentTypeLabel(type) {
 
 function fiscalDocumentSourceLabel(document) {
   if (document.sourceType === "PAYMENT") return "Надходження Baget";
+  if (document.sourceType === "REFUND") return "Повернення коштів клієнту";
   if (document.sourceType === "SHIFT_OPEN") return "Відкриття зміни";
   if (document.sourceType === "SHIFT_CLOSE") return "Закриття зміни";
   if (document.sourceType === "TEST") return "Контрольний тестовий чек";
@@ -631,6 +649,81 @@ async function issuePaymentCheck(payment) {
     widgetVisible.value = false;
     activePaymentRequestKey.value = "";
     await loadRecentPayments();
+  }
+}
+
+async function issueRefundCheck(refund) {
+  if (busy.value) return;
+  error.value = "";
+  message.value = "";
+  refundCheckError.value = "";
+  const selectedBranch = branchNo.value.trim();
+  const number = fiscalNumber.value.trim();
+  const signerKeyId = selectedSignerKeyId.value.trim();
+  if (!canCreatePaymentCheck.value) {
+    refundCheckError.value = "Для чека повернення потрібна відкрита зміна та сертифікат касира, яким її відкрито.";
+    return;
+  }
+  if (!refund?.refundTransactionId || !["NOT_PREPARED", "PREPARED"].includes(refund.operationStatus)) {
+    refundCheckError.value = "Це повернення вже обробляється або потребує звірки з ДПС.";
+    return;
+  }
+  activeRefundTransactionId.value = refund.refundTransactionId;
+  busy.value = true;
+  try {
+    message.value = "Завантажуємо віджет ІІТ для чека повернення…";
+    const widget = await getWidget();
+    message.value = "Зчитайте КЕП касира. Підпишемо фіскальний номер ПРРО.";
+    await widget.ReadPrivateKey();
+    const rroSignatureBase64 = await widget.SignData(
+      number, false, true, window.EndUser.SignAlgo.DSTU4145WithGOST34311,
+    );
+    if (typeof rroSignatureBase64 !== "string" || !rroSignatureBase64.length) {
+      throw new Error("ІІТ не повернув підпис фіскального номера.");
+    }
+    message.value = "Формуємо чек повернення типу RETURN за початковим фіскалізованим надходженням…";
+    const prepared = await preparePrroRefundCheck(props.session.token, refund.refundTransactionId, {
+      branchNo: Number(selectedBranch),
+      fiscalNumber: number,
+      rroSignatureBase64,
+      signerKeyId,
+    });
+    const xml = decodeSigningInput(prepared.signingInputBase64);
+    message.value = "Чек повернення сформовано. Перевірте суму та підтвердьте підписання у віджеті IIT.";
+    const signedPayloadBase64 = await widget.SignData(
+      xml, false, true, window.EndUser.SignAlgo.DSTU4145WithGOST34311,
+    );
+    if (typeof signedPayloadBase64 !== "string" || !signedPayloadBase64.length) {
+      throw new Error("ІІТ не повернув підписаний чек повернення у Base64.");
+    }
+    widgetVisible.value = false;
+    message.value = isTestEndpoint.value
+      ? "Підпис отримано. Надсилаємо чек повернення до тестового середовища ДПС…"
+      : "Підпис отримано. Надсилаємо чек повернення до ДПС…";
+    const submitted = await submitPrroRefundCheck(props.session.token, refund.refundTransactionId, {
+      operationId: prepared.operationId,
+      signerKeyId,
+      signedPayloadBase64,
+      rroSignatureBase64,
+    });
+    if (submitted.status === "FISCALIZED") {
+      await loadFiscalDocuments(true);
+      message.value = isTestEndpoint.value
+        ? "Тестове середовище ДПС підтвердило чек повернення. Фінансове врегулювання виробу завершено."
+        : "ДПС підтвердила чек повернення. Фінансове врегулювання виробу завершено.";
+    } else if (submitted.status === "REJECTED") {
+      message.value = "ДПС відхилила чек повернення. Не повторюйте операцію без аналізу відповіді та звірки.";
+    } else {
+      message.value = "Результат чека повернення неоднозначний. Не повторюйте надсилання — спочатку звірте операцію з ДПС.";
+    }
+  } catch (e) {
+    refundCheckError.value = e.message || "Не вдалося підготувати, підписати або надіслати чек повернення.";
+    message.value = "";
+  } finally {
+    busy.value = false;
+    widgetVisible.value = false;
+    activeRefundTransactionId.value = null;
+    await loadRecentRefunds();
   }
 }
 
@@ -1909,6 +2002,36 @@ onBeforeUnmount(() => {
             :disabled="busy || !canCreatePaymentCheck || !['NOT_PREPARED', 'PREPARED'].includes(payment.operationStatus) || (payment.requiresPaymentInstrument && !legacyPaymentInstruments[payment.paymentRequestKey])"
             @click="issuePaymentCheck(payment)">
             {{ activePaymentRequestKey === payment.paymentRequestKey ? "Виконується…" : payment.operationStatus === "PREPARED" ? "Продовжити підготовку" : "Підготувати чек" }}
+          </button>
+        </article>
+      </div>
+    </section>
+
+
+    <section class="prro-panel payment-check-panel" aria-labelledby="refund-check-title">
+      <div class="section-heading">
+        <div>
+          <h3 id="refund-check-title">Повернення клієнтам для фіскалізації</h3>
+          <p>Повернення, проведені з надходжень, які підлягали фіскалізації. Чек повернення має бути окремо підписаний і підтверджений ДПС.</p>
+        </div>
+        <button type="button" class="button-secondary" :disabled="busy || !branchNo" @click="loadRecentRefunds">Оновити список</button>
+      </div>
+      <p v-if="refundCheckError" class="feedback feedback-error" role="alert">{{ refundCheckError }}</p>
+      <p v-if="!recentRefunds.length && !refundCheckError" class="help-text">Немає повернень, які очікують фіскалізації або звірки для цієї філії.</p>
+      <div v-if="recentRefunds.length" class="payment-check-list">
+        <article v-for="refund in recentRefunds" :key="refund.refundTransactionId" class="payment-check-row">
+          <div class="payment-check-copy">
+            <strong>Замовлення №{{ refund.orderNo }} · {{ refund.productName || 'Виріб' }}</strong>
+            <span>Початковий фіскальний документ: {{ refund.originalFiscalDocumentId }}</span>
+            <small>Чек повернення · {{ paymentOperationLabel(refund.operationStatus) }}</small>
+          </div>
+          <strong class="payment-check-amount">
+            {{ new Intl.NumberFormat("uk-UA", { style: "currency", currency: "UAH" }).format(Number(refund.amount || 0)) }}
+          </strong>
+          <button type="button" class="button-secondary"
+            :disabled="busy || !canCreatePaymentCheck || !['NOT_PREPARED', 'PREPARED'].includes(refund.operationStatus)"
+            @click="issueRefundCheck(refund)">
+            {{ activeRefundTransactionId === refund.refundTransactionId ? "Виконується…" : refund.operationStatus === "PREPARED" ? "Продовжити підготовку" : "Підготувати чек повернення" }}
           </button>
         </article>
       </div>
