@@ -299,68 +299,54 @@ onMounted(reload)
 
         <section v-if="p.state === 'STOPPED' && p.materialSettled && !p.financialSettled && view.canSettleFinance" class="stop-settlement finance-settlement">
           <h4>Фінансове врегулювання</h4>
-          <p>Оберіть авансове надходження. Повернення можна провести з будь-якої доступної каси або банківського рахунку: готівкове надходження повертається готівкою, безготівкове — безготівково.</p>
-          <button v-if="!stopFinanceOptions[p.id]" type="button" :disabled="busy || dirty" @click="loadStopFinance(p)">Завантажити доступні аванси</button>
-          <template v-else>
-            <p>Доступний аванс: <strong>{{ Number(stopFinanceOptions[p.id].availableAdvance).toFixed(2) }} грн</strong>. Доступно для врегулювання: <strong>{{ Number(stopFinanceOptions[p.id].availableForSettlement).toFixed(2) }} грн</strong>.</p>
-            <p v-if="!stopFinanceSources(p).length">Не знайдено авансових надходжень із підтвердженим джерелом коштів.</p>
-            <template v-else>
-              <label>Джерело авансу
-                <select v-model="stopFinanceDrafts[p.id].sourceTransactionId" @change="resetStopFinanceInstrument(p)">
-                  <option v-for="source in stopFinanceSources(p)" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
-                    №{{ source.sourceTransactionId }} · {{ source.accountName }} · {{ Number(source.originalAmount).toFixed(2) }} грн · залишок {{ Number(source.maxSettlementAmount).toFixed(2) }} грн
-                  </option>
-                </select>
-              </label>
-              <label v-if="selectedStopFinanceSource(p)?.requiresPaymentInstrument">Фактичний засіб оплати старого банківського надходження
-                <select v-model="stopFinanceDrafts[p.id].paymentInstrument">
-                  <option value="">Оберіть засіб оплати</option>
-                  <option value="BANK_TRANSFER">Переказ на банківський рахунок за IBAN</option>
-                  <option value="CARD_POS">Картка через POS-термінал (ЕПЗ)</option>
-                  <option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option>
-                  <option value="QR_TRANSFER">Переказ через QR-код</option>
-                </select>
-              </label>
-              <label>Рішення
-                <select v-model="stopFinanceDrafts[p.id].decision">
-                  <option value="KEEP_ADVANCE">Залишити аванс на балансі клієнта</option>
-                  <option value="REFUND">Повернути кошти клієнту</option>
-                </select>
-              </label>
-              <p v-if="selectedStopFinanceRequiresPrro(p) && selectedStopFinanceSource(p)?.originalPrroStatus !== 'FISCALIZED'" class="notice">
-                Початкове надходження потребує ПРРО, але чек ще не має підтвердженого статусу FISCALIZED. Повернення буде заблоковане до фіскалізації початкового чека.
-              </p>
-              <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceRequiresPrro(p)" class="notice">
-                Після проведення повернення потрібно окремо сформувати й надіслати чек повернення до ДПС.
-              </p>
-              <label v-if="stopFinanceDrafts[p.id].decision === 'REFUND'">Рахунок, з якого виплачуємо повернення
-                <select v-model="stopFinanceDrafts[p.id].refundCashAccountId">
-                  <option value="">Оберіть рахунок виплати</option>
-                  <option v-for="account in stopRefundAccounts(p)" :key="account.id" :value="String(account.id)">{{ account.name }}</option>
-                </select>
-                <small>{{ stopRefundIsCash(p) ? 'Повернення готівкою з обраної каси.' : 'Повернення безготівково з обраного банківського рахунку.' }}</small>
-              </label>
-              <label>Сума, грн
-                <input v-model="stopFinanceDrafts[p.id].amount" type="number" min="0.01" step="0.01" :max="selectedStopFinanceSource(p)?.maxSettlementAmount || 0">
-              </label>
-              <label>Причина
-                <select v-model="stopFinanceDrafts[p.id].reasonCode">
-                  <option value="COMPANY_FAULT">Вина підприємства</option>
-                  <option value="CLIENT_REQUEST">Звернення клієнта</option>
-                  <option value="OTHER">Інша причина</option>
-                </select>
-              </label>
-              <label>Коментар
-                <input v-model="stopFinanceDrafts[p.id].note" type="text" maxlength="1000">
-              </label>
-              <button type="button" :disabled="busy || dirty || !selectedStopFinanceSource(p)" @click="saveStoppedFinance(p)">
-                {{ stopFinanceDrafts[p.id].decision === 'REFUND' ? 'Провести повернення коштів' : 'Залишити аванс клієнту' }}
-              </button>
-            </template>
+          <p>Опрацюйте кожне джерело окремо. Готівка повертається готівкою, безготівкова оплата — безготівково; ПРРО визначається початковою операцією.</p>
+          <button v-if="!stopFinanceOptions[p.id]" type="button" :disabled="busy || dirty" @click="loadStopFinance(p)">Завантажити джерела надходжень</button>
+          <template v-else-if="stopFinanceDrafts[p.id]">
+            <p v-if="stopFinanceSources(p).length">Доступний аванс клієнта: <strong>{{ Number(stopFinanceOptions[p.id].availableAdvance).toFixed(2) }} грн</strong>.</p>
+            <label v-if="stopFinanceSources(p).length">Джерело надходження
+              <select v-model="stopFinanceDrafts[p.id].sourceTransactionId" @change="resetStopFinanceInstrument(p)">
+                <option v-for="source in stopFinanceSources(p)" :key="source.sourceTransactionId" :value="String(source.sourceTransactionId)">
+                  {{ source.documentLabel }} · №{{ source.sourceTransactionId }} · {{ source.accountName }} · залишок {{ Number(source.maxSettlementAmount).toFixed(2) }} грн
+                </option>
+              </select>
+            </label>
+            <label v-if="selectedStopFinanceSource(p)?.requiresPaymentInstrument">Початковий засіб безготівкової оплати
+              <select v-model="stopFinanceDrafts[p.id].paymentInstrument">
+                <option value="">Оберіть засіб оплати</option><option value="BANK_TRANSFER">Переказ за IBAN</option>
+                <option value="CARD_POS">Картка через POS</option><option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option><option value="QR_TRANSFER">QR-переказ</option>
+              </select>
+            </label>
+            <label v-if="stopFinanceSources(p).length">Рішення
+              <select v-model="stopFinanceDrafts[p.id].decision">
+                <option v-if="selectedStopFinanceSource(p)?.sourceType === 'ADVANCE'" value="KEEP_ADVANCE">Залишити аванс на балансі клієнта</option>
+                <option v-if="selectedStopFinanceSource(p)?.sourceType === 'PAYMENT'" value="KEEP_PAYMENT">Залишити оплату; право на виріб за клієнтом</option>
+                <option value="REFUND">Повернути це надходження клієнту</option>
+              </select>
+            </label>
+            <p v-if="selectedStopFinanceRequiresPrro(p) && selectedStopFinanceSource(p)?.originalPrroStatus !== 'FISCALIZED'" class="notice">Спочатку потрібно фіскалізувати початкове надходження.</p>
+            <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceRequiresPrro(p)" class="notice">Після виплати потрібно сформувати й фіскалізувати чек повернення.</p>
+            <label v-if="stopFinanceDrafts[p.id].decision === 'REFUND'">Рахунок виплати
+              <select v-model="stopFinanceDrafts[p.id].refundCashAccountId"><option value="">Оберіть рахунок виплати</option>
+                <option v-for="account in stopRefundAccounts(p)" :key="account.id" :value="String(account.id)">{{ account.name }}</option>
+              </select>
+              <small>{{ stopRefundIsCash(p) ? 'Готівкове повернення.' : 'Безготівкове повернення.' }}</small>
+            </label>
+            <label v-if="stopFinanceSources(p).length">Сума, грн
+              <input v-model="stopFinanceDrafts[p.id].amount" type="number" min="0.01" step="0.01" :max="selectedStopFinanceSource(p)?.maxSettlementAmount || 0" readonly>
+            </label>
+            <p v-if="!stopFinanceSources(p).length && stopFinanceOptions[p.id].canRecordNoPayment">Надходжень коштів не знайдено. Можна зафіксувати їх відсутність.</p>
+            <p v-else-if="!stopFinanceSources(p).length && stopFinanceOptions[p.id].hasPriorSettlements">Усі джерела опрацьовано. Очікується підтвердження ПРРО для повернення.</p>
+            <label>Причина
+              <select v-model="stopFinanceDrafts[p.id].reasonCode"><option value="COMPANY_FAULT">Вина підприємства</option><option value="CLIENT_REQUEST">Звернення клієнта</option><option value="OTHER">Інша причина</option></select>
+            </label>
+            <label>Коментар<input v-model="stopFinanceDrafts[p.id].note" type="text" maxlength="1000"></label>
+            <button type="button" :disabled="busy || dirty || (!selectedStopFinanceSource(p) && stopFinanceDrafts[p.id].decision !== 'NO_PAYMENT')" @click="saveStoppedFinance(p)">
+              {{ stopFinanceDrafts[p.id].decision === 'NO_PAYMENT' ? 'Підтвердити: коштів не надходило' : stopFinanceDrafts[p.id].decision === 'REFUND' ? 'Повернути це надходження' : stopFinanceDrafts[p.id].decision === 'KEEP_PAYMENT' ? 'Залишити оплату за клієнтом' : 'Залишити аванс клієнта' }}
+            </button>
           </template>
         </section>
         <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
-          <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : 'Повернення коштів проведено.' }}</strong>
+          <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : p.financialSettlement.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право на виріб за клієнтом.' : p.financialSettlement.decision === 'NO_PAYMENT' ? 'Підтверджено відсутність надходжень.' : 'Повернення коштів проведено.' }}</strong>
           <p>Сума: {{ Number(p.financialSettlement.amount).toFixed(2) }} грн · Причина: {{ p.financialSettlement.reasonCode }}</p>
           <p v-if="p.financialSettlement.decision === 'REFUND'">Статус ПРРО: {{ financePrroStatusLabel(p.financialSettlement.prroStatus) }}</p>
           <p v-if="p.financialSettlement.note">{{ p.financialSettlement.note }}</p>
