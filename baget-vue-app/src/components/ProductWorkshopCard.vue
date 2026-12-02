@@ -132,6 +132,13 @@ function selectedStopFinanceSource(p) {
   const draft = stopFinanceDrafts.value[p.id]
   return options?.sources?.find(item => String(item.sourceTransactionId) === String(draft?.sourceTransactionId))
 }
+function selectedStopFinanceRequiresPrro(p) {
+  const source = selectedStopFinanceSource(p)
+  const draft = stopFinanceDrafts.value[p.id]
+  if (!source) return false
+  if (source.requiresPaymentInstrument) return draft?.paymentInstrument !== 'BANK_TRANSFER'
+  return !!source.requiresPrro
+}
 function resetStopFinanceInstrument(p) {
   const source = selectedStopFinanceSource(p)
   if (stopFinanceDrafts.value[p.id]) stopFinanceDrafts.value[p.id].paymentInstrument = source?.paymentInstrument || ''
@@ -148,7 +155,7 @@ function saveStoppedFinance(p) {
     error.value = 'Для старого банківського надходження вкажіть фактичний засіб оплати.'
     return
   }
-  if (draft.decision === 'REFUND' && source.requiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
+  if (draft.decision === 'REFUND' && selectedStopFinanceRequiresPrro(p) && source.originalPrroStatus !== 'FISCALIZED') {
     error.value = 'Спочатку потрібно фіскалізувати початкове надходження. Повернення без ПРРО недоступне.'
     return
   }
@@ -301,10 +308,10 @@ onMounted(reload)
                   <option value="REFUND">Повернути кошти клієнту</option>
                 </select>
               </label>
-              <p v-if="selectedStopFinanceSource(p)?.requiresPrro && selectedStopFinanceSource(p)?.originalPrroStatus !== 'FISCALIZED'" class="notice">
+              <p v-if="selectedStopFinanceRequiresPrro(p) && selectedStopFinanceSource(p)?.originalPrroStatus !== 'FISCALIZED'" class="notice">
                 Початкове надходження потребує ПРРО, але чек ще не має підтвердженого статусу FISCALIZED. Повернення буде заблоковане до фіскалізації початкового чека.
               </p>
-              <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceSource(p)?.requiresPrro" class="notice">
+              <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceRequiresPrro(p)" class="notice">
                 Після проведення повернення потрібно окремо сформувати й надіслати чек повернення до ДПС.
               </p>
               <label>Сума, грн
