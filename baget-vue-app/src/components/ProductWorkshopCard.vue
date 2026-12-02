@@ -117,7 +117,7 @@ function prepareStopFinanceDraft(p, data) {
   const source = data.sources?.[0]
   if (source) stopFinanceDrafts.value[p.id] = {
     sourceTransactionId: String(source.sourceTransactionId),
-    decision: source.sourceType === 'PAYMENT' ? 'KEEP_PAYMENT' : 'KEEP_ADVANCE',
+    decision: source.sourceType === 'ADVANCE' ? 'KEEP_ADVANCE' : 'KEEP_PAYMENT',
     amount: String(source.maxSettlementAmount), reasonCode: 'COMPANY_FAULT',
     paymentInstrument: source.paymentInstrument || '',
     refundCashAccountId: String((['BRANCH_CASH', 'CENTRAL_CASH'].includes(source.accountKind) ? data.cashRefundAccounts : data.nonCashRefundAccounts)?.[0]?.id || ''),
@@ -152,7 +152,7 @@ function selectedStopFinanceRequiresPrro(p) {
 function resetStopFinanceInstrument(p) {
   const source = selectedStopFinanceSource(p), draft = stopFinanceDrafts.value[p.id]
   if (!draft) return
-  draft.decision = source?.sourceType === 'PAYMENT' ? 'KEEP_PAYMENT' : 'KEEP_ADVANCE'
+  draft.decision = source?.sourceType === 'ADVANCE' ? 'KEEP_ADVANCE' : 'KEEP_PAYMENT'
   draft.amount = String(source?.maxSettlementAmount ?? '0')
   draft.paymentInstrument = source?.paymentInstrument || ''
   const accounts = ['BRANCH_CASH', 'CENTRAL_CASH'].includes(source?.accountKind) ? stopFinanceOptions.value[p.id]?.cashRefundAccounts : stopFinanceOptions.value[p.id]?.nonCashRefundAccounts
@@ -319,7 +319,7 @@ onMounted(reload)
             <label v-if="stopFinanceSources(p).length">Рішення
               <select v-model="stopFinanceDrafts[p.id].decision">
                 <option v-if="selectedStopFinanceSource(p)?.sourceType === 'ADVANCE'" value="KEEP_ADVANCE">Залишити аванс на балансі клієнта</option>
-                <option v-if="selectedStopFinanceSource(p)?.sourceType === 'PAYMENT'" value="KEEP_PAYMENT">Залишити оплату; право на виріб за клієнтом</option>
+                <option v-if="selectedStopFinanceSource(p)?.sourceType !== 'ADVANCE'" value="KEEP_PAYMENT">Залишити оплату; право на виріб за клієнтом</option>
                 <option value="REFUND">Повернути це надходження клієнту</option>
               </select>
             </label>
