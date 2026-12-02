@@ -30,7 +30,7 @@ onMounted(refresh)
     <small>{{ row.actor }} · {{ date(row.created_at) }}</small>
     <ul><li v-for="product in row.products || []" :key="product.id">
       {{ product.client_product_id || ('Виріб #' + product.id) }} —
-      матеріали: {{ product.materialSettled ? 'врегульовано' : 'очікує' }},
+      виробництво: {{ product.productionStarted ? 'було розпочато' : 'не розпочиналося' }},
       фінанси: {{ product.financialSettled ? 'врегульовано' : 'очікує' }}
     </li></ul>
    </div>
