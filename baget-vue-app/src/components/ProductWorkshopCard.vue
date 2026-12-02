@@ -112,100 +112,80 @@ function saveStoppedMaterials(p) {
   })
 }
 
+function prepareStopFinanceDraft(p, data) {
+  stopFinanceOptions.value[p.id] = data
+  const source = data.sources?.[0]
+  if (source) stopFinanceDrafts.value[p.id] = {
+    sourceTransactionId: String(source.sourceTransactionId),
+    decision: source.sourceType === 'PAYMENT' ? 'KEEP_PAYMENT' : 'KEEP_ADVANCE',
+    amount: String(source.maxSettlementAmount), reasonCode: 'COMPANY_FAULT',
+    paymentInstrument: source.paymentInstrument || '',
+    refundCashAccountId: String((['BRANCH_CASH', 'CENTRAL_CASH'].includes(source.accountKind) ? data.cashRefundAccounts : data.nonCashRefundAccounts)?.[0]?.id || ''),
+    note: '',
+  }
+  else if (data.canRecordNoPayment) stopFinanceDrafts.value[p.id] = {
+    sourceTransactionId: '', decision: 'NO_PAYMENT', amount: '0',
+    reasonCode: 'COMPANY_FAULT', paymentInstrument: '', refundCashAccountId: '', note: '',
+  }
+  else delete stopFinanceDrafts.value[p.id]
+}
 function loadStopFinance(p) {
-  return run(async () => {
-    const data = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance-options`)
-    stopFinanceOptions.value[p.id] = data
-    const source = data.sources?.find(item => Number(item.maxSettlementAmount) > 0)
-    if (source) stopFinanceDrafts.value[p.id] = {
-      sourceTransactionId: String(source.sourceTransactionId),
-      decision: 'KEEP_ADVANCE',
-      amount: String(source.maxSettlementAmount),
-      reasonCode: 'COMPANY_FAULT',
-      paymentInstrument: source.paymentInstrument || '',
-      refundCashAccountId: String(((source.accountKind === 'BRANCH_CASH' || source.accountKind === 'CENTRAL_CASH') ? data.cashRefundAccounts : data.nonCashRefundAccounts)?.[0]?.id || ''),
-      note: '',
-    }
-  })
+  return run(async () => prepareStopFinanceDraft(p, await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance-options\`)))
 }
-function stopFinanceSources(p) {
-  return (stopFinanceOptions.value[p.id]?.sources || []).filter(source => Number(source.maxSettlementAmount) > 0)
-}
-function stopRefundIsCash(p) {
-  const source = selectedStopFinanceSource(p)
-  return source && ['BRANCH_CASH', 'CENTRAL_CASH'].includes(source.accountKind)
-}
+function stopFinanceSources(p) { return (stopFinanceOptions.value[p.id]?.sources || []).filter(x => Number(x.maxSettlementAmount) > 0) }
+function stopRefundIsCash(p) { return ['BRANCH_CASH', 'CENTRAL_CASH'].includes(selectedStopFinanceSource(p)?.accountKind) }
 function stopRefundAccounts(p) {
-  const options = stopFinanceOptions.value[p.id]
-  return stopRefundIsCash(p) ? (options?.cashRefundAccounts || []) : (options?.nonCashRefundAccounts || [])
+  const o = stopFinanceOptions.value[p.id]
+  return stopRefundIsCash(p) ? (o?.cashRefundAccounts || []) : (o?.nonCashRefundAccounts || [])
 }
 function selectedStopFinanceSource(p) {
-  const options = stopFinanceOptions.value[p.id]
-  const draft = stopFinanceDrafts.value[p.id]
-  return options?.sources?.find(item => String(item.sourceTransactionId) === String(draft?.sourceTransactionId))
+  return stopFinanceOptions.value[p.id]?.sources?.find(x => String(x.sourceTransactionId) === String(stopFinanceDrafts.value[p.id]?.sourceTransactionId))
 }
 function financePrroStatusLabel(status) {
-  return ({
-    NOT_REQUIRED: 'ПРРО не потрібен',
-    PENDING: 'Очікує фіскалізації',
-    FISCALIZED: 'Фіскалізовано',
-    REJECTED: 'Відхилено ДПС',
-    UNKNOWN_RESULT: 'Потрібна звірка з ДПС',
-  })[status] || status
+  return ({ NOT_REQUIRED: 'ПРРО не потрібен', PENDING: 'Очікує фіскалізації', FISCALIZED: 'Фіскалізовано', REJECTED: 'Відхилено ДПС', UNKNOWN_RESULT: 'Потрібна звірка з ДПС' })[status] || status
 }
 function selectedStopFinanceRequiresPrro(p) {
-  const source = selectedStopFinanceSource(p)
-  const draft = stopFinanceDrafts.value[p.id]
+  const source = selectedStopFinanceSource(p), draft = stopFinanceDrafts.value[p.id]
   if (!source) return false
-  if (source.requiresPaymentInstrument) return draft?.paymentInstrument !== 'BANK_TRANSFER'
-  return !!source.requiresPrro
+  return source.requiresPaymentInstrument ? draft?.paymentInstrument !== 'BANK_TRANSFER' : !!source.requiresPrro
 }
 function resetStopFinanceInstrument(p) {
-  const source = selectedStopFinanceSource(p)
-  if (stopFinanceDrafts.value[p.id]) {
-    stopFinanceDrafts.value[p.id].paymentInstrument = source?.paymentInstrument || ''
-    const options = stopRefundIsCash(p) ? stopFinanceOptions.value[p.id]?.cashRefundAccounts : stopFinanceOptions.value[p.id]?.nonCashRefundAccounts
-    stopFinanceDrafts.value[p.id].refundCashAccountId = String(options?.[0]?.id || '')
-  }
+  const source = selectedStopFinanceSource(p), draft = stopFinanceDrafts.value[p.id]
+  if (!draft) return
+  draft.decision = source?.sourceType === 'PAYMENT' ? 'KEEP_PAYMENT' : 'KEEP_ADVANCE'
+  draft.amount = String(source?.maxSettlementAmount ?? '0')
+  draft.paymentInstrument = source?.paymentInstrument || ''
+  const accounts = ['BRANCH_CASH', 'CENTRAL_CASH'].includes(source?.accountKind) ? stopFinanceOptions.value[p.id]?.cashRefundAccounts : stopFinanceOptions.value[p.id]?.nonCashRefundAccounts
+  draft.refundCashAccountId = String(accounts?.[0]?.id || '')
 }
 function saveStoppedFinance(p) {
-  const draft = stopFinanceDrafts.value[p.id]
-  const source = selectedStopFinanceSource(p)
-  const amount = Number(draft?.amount)
-  const refundRequiresPrro = selectedStopFinanceRequiresPrro(p)
-  if (!source || !Number.isFinite(amount) || amount <= 0 || amount > Number(source.maxSettlementAmount)) {
-    error.value = 'Оберіть джерело авансу та коректну суму в межах доступного залишку.'
-    return
-  }
-  if (source.requiresPaymentInstrument && !draft.paymentInstrument) {
-    error.value = 'Для старого банківського надходження вкажіть фактичний засіб оплати.'
-    return
-  }
-  if (draft.decision === 'REFUND' && !stopRefundAccounts(p).some(account => String(account.id) === String(draft.refundCashAccountId))) {
-    error.value = stopRefundIsCash(p) ? 'Оберіть доступну касу для готівкового повернення.' : 'Оберіть доступний банківський рахунок для безготівкового повернення.'
-    return
-  }
-  if (draft.decision === 'REFUND' && refundRequiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
-    error.value = 'Спочатку потрібно фіскалізувати початкове надходження. Повернення без ПРРО недоступне.'
-    return
+  const draft = stopFinanceDrafts.value[p.id], source = selectedStopFinanceSource(p)
+  const noPayment = draft?.decision === 'NO_PAYMENT', amount = Number(draft?.amount)
+  const requiresPrro = selectedStopFinanceRequiresPrro(p)
+  if (noPayment && !stopFinanceOptions.value[p.id]?.canRecordNoPayment) { error.value = 'Не можна підтвердити відсутність надходжень: є джерела або попередні записи.'; return }
+  if (!noPayment) {
+    if (!source || !Number.isFinite(amount) || amount !== Number(source.maxSettlementAmount)) { error.value = 'Врегулюйте весь залишок обраного джерела.'; return }
+    if (source.requiresPaymentInstrument && !draft.paymentInstrument) { error.value = 'Вкажіть фактичний засіб початкової оплати.'; return }
+    if (draft.decision === 'REFUND' && !stopRefundAccounts(p).some(x => String(x.id) === String(draft.refundCashAccountId))) { error.value = 'Оберіть рахунок виплати відповідного типу.'; return }
+    if (draft.decision === 'REFUND' && requiresPrro && source.originalPrroStatus !== 'FISCALIZED') { error.value = 'Спочатку фіскалізуйте початкове надходження.'; return }
   }
   return run(async () => {
-    const data = await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/finance`, 'POST', {
-      expectedRevision: view.value.revision,
-      sourceTransactionId: Number(draft.sourceTransactionId),
-      decision: draft.decision,
-      amount: amount.toFixed(2),
-      reasonCode: draft.reasonCode,
-      paymentInstrument: source.requiresPaymentInstrument ? draft.paymentInstrument : null,
-      refundCashAccountId: draft.decision === 'REFUND' ? Number(draft.refundCashAccountId) : null,
-      note: draft.note || '',
+    const data = await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance\`, 'POST', {
+      expectedRevision: view.value.revision, sourceTransactionId: noPayment ? null : Number(draft.sourceTransactionId),
+      decision: draft.decision, amount: noPayment ? '0.00' : amount.toFixed(2), reasonCode: draft.reasonCode,
+      paymentInstrument: source?.requiresPaymentInstrument ? draft.paymentInstrument : null,
+      refundCashAccountId: draft.decision === 'REFUND' ? Number(draft.refundCashAccountId) : null, note: draft.note || '',
     })
     accept(data)
-    message.value = draft.decision === 'KEEP_ADVANCE'
-      ? 'Аванс залишено на балансі клієнта.'
-      : refundRequiresPrro
-        ? 'Повернення коштів проведено. Чек повернення ще потрібно фіскалізувати.'
-        : 'Повернення коштів проведено без ПРРО: початкове надходження було банківським переказом.'
+    const current = data.products.find(x => x.id === p.id)
+    if (current && !current.financialSettled && !noPayment) {
+      const options = await productWorkshop(props.session.token, props.orderNo, \`/\${p.id}/stop/finance-options\`)
+      prepareStopFinanceDraft(current, options)
+      message.value = options.sources?.length ? 'Джерело врегульовано. Опрацюйте наступне надходження.' : 'Очікується підтвердження фіскалізації повернення.'
+    } else message.value = noPayment ? 'Зафіксовано відсутність надходжень.' :
+      draft.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' :
+      draft.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право клієнта забрати виріб збережено.' :
+      requiresPrro ? 'Повернення проведено. Чек повернення потрібно фіскалізувати.' : 'Повернення проведено без ПРРО за початковим способом оплати.'
   })
 }
 function finish(p) {
