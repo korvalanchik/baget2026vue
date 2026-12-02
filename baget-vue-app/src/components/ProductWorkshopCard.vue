@@ -346,6 +346,7 @@ onMounted(reload)
           </template>
           <p v-else-if="stopFinanceOptions[p.id]?.unlinkedAdvanceAllocations > 0" class="notice">Є історичні зарахування авансу без зв'язку з початковим надходженням. Бухгалтер має звірити їх вручну; підтверджувати відсутність платежів або повертати кошти без такої звірки не можна.</p>
           <p v-else-if="stopFinanceOptions[p.id]?.hasPriorSettlements">Усі джерела опрацьовано. Очікується підтвердження фіскалізації повернення.</p>
+          <p v-else-if="stopFinanceOptions[p.id]?.hasAnySources" class="notice">Історичні надходження є, але доступний залишок для цього виробу не визначився. Потрібна бухгалтерська звірка; це не можна позначити як «кошти не надходили».</p>
         </section>
         <section v-if="p.state === 'STOPPED' && p.financialSettlement" class="stop-settlement settled">
           <strong>{{ p.financialSettlement.decision === 'KEEP_ADVANCE' ? 'Аванс залишено на балансі клієнта.' : p.financialSettlement.decision === 'KEEP_PAYMENT' ? 'Оплату залишено; право на виріб за клієнтом.' : p.financialSettlement.decision === 'NO_PAYMENT' ? 'Підтверджено відсутність надходжень.' : 'Повернення коштів проведено.' }}</strong>
