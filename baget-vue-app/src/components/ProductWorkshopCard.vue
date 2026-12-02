@@ -123,12 +123,21 @@ function loadStopFinance(p) {
       amount: String(source.maxSettlementAmount),
       reasonCode: 'COMPANY_FAULT',
       paymentInstrument: source.paymentInstrument || '',
+      refundCashAccountId: String(((source.accountKind === 'BRANCH_CASH' || source.accountKind === 'CENTRAL_CASH') ? data.cashRefundAccounts : data.nonCashRefundAccounts)?.[0]?.id || ''),
       note: '',
     }
   })
 }
 function stopFinanceSources(p) {
   return (stopFinanceOptions.value[p.id]?.sources || []).filter(source => Number(source.maxSettlementAmount) > 0)
+}
+function stopRefundIsCash(p) {
+  const source = selectedStopFinanceSource(p)
+  return source && ['BRANCH_CASH', 'CENTRAL_CASH'].includes(source.accountKind)
+}
+function stopRefundAccounts(p) {
+  const options = stopFinanceOptions.value[p.id]
+  return stopRefundIsCash(p) ? (options?.cashRefundAccounts || []) : (options?.nonCashRefundAccounts || [])
 }
 function selectedStopFinanceSource(p) {
   const options = stopFinanceOptions.value[p.id]
@@ -153,7 +162,11 @@ function selectedStopFinanceRequiresPrro(p) {
 }
 function resetStopFinanceInstrument(p) {
   const source = selectedStopFinanceSource(p)
-  if (stopFinanceDrafts.value[p.id]) stopFinanceDrafts.value[p.id].paymentInstrument = source?.paymentInstrument || ''
+  if (stopFinanceDrafts.value[p.id]) {
+    stopFinanceDrafts.value[p.id].paymentInstrument = source?.paymentInstrument || ''
+    const options = stopRefundIsCash(p) ? stopFinanceOptions.value[p.id]?.cashRefundAccounts : stopFinanceOptions.value[p.id]?.nonCashRefundAccounts
+    stopFinanceDrafts.value[p.id].refundCashAccountId = String(options?.[0]?.id || '')
+  }
 }
 function saveStoppedFinance(p) {
   const draft = stopFinanceDrafts.value[p.id]
@@ -168,6 +181,10 @@ function saveStoppedFinance(p) {
     error.value = 'Для старого банківського надходження вкажіть фактичний засіб оплати.'
     return
   }
+  if (draft.decision === 'REFUND' && !stopRefundAccounts(p).some(account => String(account.id) === String(draft.refundCashAccountId))) {
+    error.value = stopRefundIsCash(p) ? 'Оберіть доступну касу для готівкового повернення.' : 'Оберіть доступний банківський рахунок для безготівкового повернення.'
+    return
+  }
   if (draft.decision === 'REFUND' && refundRequiresPrro && source.originalPrroStatus !== 'FISCALIZED') {
     error.value = 'Спочатку потрібно фіскалізувати початкове надходження. Повернення без ПРРО недоступне.'
     return
@@ -180,6 +197,7 @@ function saveStoppedFinance(p) {
       amount: amount.toFixed(2),
       reasonCode: draft.reasonCode,
       paymentInstrument: source.requiresPaymentInstrument ? draft.paymentInstrument : null,
+      refundCashAccountId: draft.decision === 'REFUND' ? Number(draft.refundCashAccountId) : null,
       note: draft.note || '',
     })
     accept(data)
@@ -293,7 +311,7 @@ onMounted(reload)
 
         <section v-if="p.state === 'STOPPED' && p.materialSettled && !p.financialSettled && view.canSettleFinance" class="stop-settlement finance-settlement">
           <h4>Фінансове врегулювання</h4>
-          <p>Оберіть авансове надходження, з якого врегульовуємо кошти. Можна залишити суму на балансі клієнта або повернути її з того самого касового чи банківського рахунку.</p>
+          <p>Оберіть авансове надходження. Повернення можна провести з будь-якої доступної каси або банківського рахунку: готівкове надходження повертається готівкою, безготівкове — безготівково.</p>
           <button v-if="!stopFinanceOptions[p.id]" type="button" :disabled="busy || dirty" @click="loadStopFinance(p)">Завантажити доступні аванси</button>
           <template v-else>
             <p>Доступний аванс: <strong>{{ Number(stopFinanceOptions[p.id].availableAdvance).toFixed(2) }} грн</strong>. Доступно для врегулювання: <strong>{{ Number(stopFinanceOptions[p.id].availableForSettlement).toFixed(2) }} грн</strong>.</p>
@@ -327,6 +345,13 @@ onMounted(reload)
               <p v-if="stopFinanceDrafts[p.id].decision === 'REFUND' && selectedStopFinanceRequiresPrro(p)" class="notice">
                 Після проведення повернення потрібно окремо сформувати й надіслати чек повернення до ДПС.
               </p>
+              <label v-if="stopFinanceDrafts[p.id].decision === 'REFUND'">Рахунок, з якого виплачуємо повернення
+                <select v-model="stopFinanceDrafts[p.id].refundCashAccountId">
+                  <option value="">Оберіть рахунок виплати</option>
+                  <option v-for="account in stopRefundAccounts(p)" :key="account.id" :value="String(account.id)">{{ account.name }}</option>
+                </select>
+                <small>{{ stopRefundIsCash(p) ? 'Повернення готівкою з обраної каси.' : 'Повернення безготівково з обраного банківського рахунку.' }}</small>
+              </label>
               <label>Сума, грн
                 <input v-model="stopFinanceDrafts[p.id].amount" type="number" min="0.01" step="0.01" :max="selectedStopFinanceSource(p)?.maxSettlementAmount || 0">
               </label>
