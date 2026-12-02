@@ -67,6 +67,17 @@ function transition(p, state) {
   }
   return run(async () => accept(await productWorkshop(props.session.token, props.orderNo, `/${p.id}/state`, 'POST', { expectedRevision: view.value.revision, state, note })))
 }
+function stopOrder() {
+  const note = window.prompt('Причина припинення всього замовлення:')
+  if (!note?.trim()) return
+  if (!window.confirm('Припинити всі незавершені вироби цього замовлення? Уже завершені вироби залишаться без змін.')) return
+  return run(async () => {
+    accept(await productWorkshop(props.session.token, props.orderNo, '/stop', 'POST', {
+      expectedRevision: view.value.revision, note: note.trim(),
+    }))
+    message.value = 'Усі незавершені вироби замовлення припинено. Для кожного окремо потрібно врегулювати матеріали.'
+  })
+}
 function stopMaterialDraft(p) {
   if (stoppedMaterialDrafts.value[p.id]) return stoppedMaterialDrafts.value[p.id]
   const grouped = new Map()
@@ -153,7 +164,7 @@ onMounted(reload)
 </script>
 <template>
   <section class="product-workshop">
-    <header><h3>Вироби майстерні</h3><button type="button" :disabled="busy" @click="reload">Оновити</button></header>
+    <header><h3>Вироби майстерні</h3><div class="document-actions"><button v-if="view?.canEdit && products.some(p => !p.confirmed && p.state !== 'STOPPED')" type="button" :disabled="busy || dirty" @click="stopOrder">Припинити все замовлення</button><button type="button" :disabled="busy" @click="reload">Оновити</button></div></header>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
     <template v-if="view">
       <p>Завершено {{ completed }} із {{ products.length }} виробів. Приймання, обмір і завершення ведуться окремо для кожного виробу.</p>
