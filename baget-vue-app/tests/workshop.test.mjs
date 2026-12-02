@@ -31,3 +31,12 @@ test('draft changes are independent and zero consumption is preserved', () => {
   assert.equal(draftKey(b), before); assert.equal(b.lines[0].actual, 0)
   assert.notEqual(draftKey(a), before); assert.equal(productEditable(a, false), false)
 })
+
+test('stopped products expose stop action and cannot be reopened', async () => {
+  const { productActions } = await import('../src/calculation/workshop.js')
+  for (const state of ['WAITING', 'ACCEPTED', 'IN_PROGRESS', 'PAUSED']) {
+    assert.ok(productActions({ state }).some(([next]) => next === 'STOPPED'))
+  }
+  assert.deepEqual(productActions({ state: 'STOPPED' }), [])
+  assert.deepEqual(productActions({ state: 'COMPLETED', confirmed: true }), [])
+})

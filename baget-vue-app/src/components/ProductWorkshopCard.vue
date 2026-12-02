@@ -12,7 +12,7 @@ import { productStates, productEditable, productActions, correctionPayload, prod
 const props = defineProps({ session: { type: Object, required: true }, orderNo: { type: Number, required: true }, orderHeader: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['changed', 'dirty', 'busy'])
 const view = ref(null), products = ref([]), baselines = ref({}), working = ref(false), error = ref(''), message = ref('')
-const measurements = ref({})
+const measurements = ref({}), stoppedMaterialDrafts = ref({})
 const activeProductId = ref(null)
 const reworkDirty = ref({}), childBusy = ref({})
 const busy = computed(() => working.value || Object.values(childBusy.value).some(Boolean))
@@ -23,7 +23,7 @@ const activeProducts = computed(() => activeProductId.value == null ? products.v
 const productNumber = product => products.value.findIndex(item => item.id === product.id) + 1
 const units = { METER: 'м', SQUARE_METER: 'м²', PIECE: 'шт' }
 const date = value => value ? String(value).replace('T', ' ').slice(0, 19) : '—'
-const actions = { REWORK_OPEN: 'Відкрито доопрацювання', REWORK_SAVE: 'Збережено додаткові витрати', REWORK_COMPLETE: 'Завершено доопрацювання', CORRECTION: 'Збережено обмір і витрати', COMPLETE: 'Підтверджено завершення', STATE_ACCEPTED: 'Прийнято від філії', STATE_IN_PROGRESS: 'В роботі', STATE_PAUSED: 'Призупинено' }
+const actions = { REWORK_OPEN: 'Відкрито доопрацювання', REWORK_SAVE: 'Збережено додаткові витрати', REWORK_COMPLETE: 'Завершено доопрацювання', CORRECTION: 'Збережено обмір і витрати', COMPLETE: 'Підтверджено завершення', STATE_ACCEPTED: 'Прийнято від філії', STATE_IN_PROGRESS: 'В роботі', STATE_PAUSED: 'Призупинено', STATE_STOPPED: 'Виконання припинено', MATERIAL_SETTLEMENT: 'Врегульовано матеріали' }
 watch(dirty, value => emit('dirty', value))
 watch(busy, value => emit('busy', value), { flush: 'sync' })
 function accept(data) {
@@ -56,11 +56,46 @@ function save(p) {
 }
 function transition(p, state) {
   let note = null
-  if (state === 'PAUSED' || p.state === 'PAUSED') {
+  if (state === 'STOPPED') {
+    note = window.prompt('Причина припинення виконання виробу:')
+    if (!note?.trim()) return
+    if (!window.confirm('Припинити саме цей виріб? Інші вироби цього замовлення продовжать роботу.')) return
+  } else if (state === 'PAUSED' || p.state === 'PAUSED') {
     note = window.prompt('Причина призупинення або відновлення роботи:')
     if (!note?.trim()) return
   }
   return run(async () => accept(await productWorkshop(props.session.token, props.orderNo, `/${p.id}/state`, 'POST', { expectedRevision: view.value.revision, state, note })))
+}
+function stopMaterialDraft(p) {
+  if (stoppedMaterialDrafts.value[p.id]) return stoppedMaterialDrafts.value[p.id]
+  const grouped = new Map()
+  for (const line of p.lines.filter(item => item.material)) {
+    if (!grouped.has(line.partNo)) grouped.set(line.partNo, {
+      partNo: line.partNo, description: line.description, unit: line.unit,
+      taken: '0', used: '0', returned: '0', scrapped: '0', note: '',
+    })
+  }
+  stoppedMaterialDrafts.value[p.id] = [...grouped.values()]
+  return stoppedMaterialDrafts.value[p.id]
+}
+function saveStoppedMaterials(p) {
+  const lines = stopMaterialDraft(p).map(line => ({
+    partNo: Number(line.partNo), taken: Number(line.taken), used: Number(line.used),
+    returned: Number(line.returned), scrapped: Number(line.scrapped), note: line.note || '',
+  }))
+  for (const line of lines) {
+    if (![line.taken, line.used, line.returned, line.scrapped].every(value => Number.isFinite(value) && value >= 0))
+      { error.value = 'Кількості матеріалів мають бути невід’ємними числами.'; return }
+    if (Math.abs(line.taken - line.used - line.returned - line.scrapped) > 0.0000001)
+      { error.value = `Для матеріалу ${line.partNo}: узяте має дорівнювати використаному + повернутому + списаному.`; return }
+  }
+  return run(async () => {
+    accept(await productWorkshop(props.session.token, props.orderNo, `/${p.id}/stop/materials`, 'POST', {
+      expectedRevision: view.value.revision, lines,
+    }))
+    delete stoppedMaterialDrafts.value[p.id]
+    message.value = 'Матеріали врегульовано. Невикористаний придатний залишок не оприбутковувався повторно.'
+  })
 }
 function finish(p) {
   if (!window.confirm('Завершити цей виріб і підтвердити його фактичні витрати? Матеріали буде списано, редагування закриється.')) return
@@ -144,6 +179,24 @@ onMounted(reload)
         </tbody></table></div>
         <details v-if="!p.rework?.active && p.rework?.reservations?.length"><summary>Потреба й резерв після останнього збереження</summary><p v-for="m in p.rework.reservations" :key="m.partNo">{{ m.description }}: потрібно {{ m.demand }}, зарезервовано {{ m.reserved }}, нестача {{ m.shortage }} {{ units[m.unit] }}<span v-if="!m.stockKnown"> · залишок складу невідомий</span>.</p></details>
         <label class="note">Примітка до обміру / причина коригування<textarea v-model="p.note" rows="2" maxlength="2000" :disabled="busy || !productEditable(p, view.canEdit) || othersDirty(p)"></textarea></label>
+        <section v-if="p.state === 'STOPPED' && !p.materialSettled && view.canEdit" class="stop-settlement">
+          <h4>Врегулювання матеріалів</h4>
+          <p>Вкажіть фактично взяту кількість і розподіліть її між використаним, придатним до повернення та списаним. Резерв не є фактом видачі.</p>
+          <div v-for="line in stopMaterialDraft(p)" :key="line.partNo" class="stop-material-row">
+            <strong>{{ line.description }} · {{ units[line.unit] || line.unit }}</strong>
+            <label>Узято<input v-model="line.taken" type="number" min="0" step="0.000001"></label>
+            <label>Використано<input v-model="line.used" type="number" min="0" step="0.000001"></label>
+            <label>Повертається<input v-model="line.returned" type="number" min="0" step="0.000001"></label>
+            <label>Списати<input v-model="line.scrapped" type="number" min="0" step="0.000001"></label>
+            <label class="stop-note">Коментар<input v-model="line.note" maxlength="1000" type="text"></label>
+          </div>
+          <button type="button" :disabled="busy || dirty" @click="saveStoppedMaterials(p)">Зберегти врегулювання матеріалів</button>
+        </section>
+        <section v-else-if="p.state === 'STOPPED' && p.materialSettled" class="stop-settlement settled">
+          <strong>Матеріали врегульовано.</strong>
+          <p v-for="line in p.materialSettlements" :key="line.partNo">{{ line.partNo }}: узято {{ line.taken }}, використано {{ line.used }}, повернуто {{ line.returned }}, списано {{ line.scrapped }}.</p>
+          <p>Наступний крок — фінансове врегулювання клієнта.</p>
+        </section>
         <footer v-if="view.canEdit" class="actions">
           <button v-for="[state, label] in productActions(p)" :key="state" type="button" :disabled="busy || dirty" @click="transition(p, state)">{{ label }}</button>
           <button v-if="productEditable(p, view.canEdit)" type="button" :disabled="busy || !changed(p) || othersDirty(p)" @click="save(p)">Зберегти</button>
@@ -173,6 +226,6 @@ onMounted(reload)
 .branch-dimensions{background:#eef5fa;border:1px solid #cbdde9;border-radius:8px;padding:12px;margin:12px 0}.branch-dimensions p{margin:6px 0}
 .product-workshop{font-size:13px}.product-tabs{display:flex;gap:8px;overflow:auto;margin:14px 0}.product-tabs button{position:relative;min-width:145px;text-align:left;background:#f5f7fa;color:#526278}.product-tabs button.active{background:#e7f1f2;border-color:#185c63;color:#163d43}.product-tabs button.changed{border-color:#cf943f}.product-tabs button span,.product-tabs button small{display:block}.product-tabs button small{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}.product-tabs button i{position:absolute;right:8px;top:8px;width:7px;height:7px;border-radius:50%;background:#cf943f}.product-workshop header,.actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.work-help,.advanced-actions{margin:14px 0;padding:10px 12px;border:1px solid #dfe5eb;border-radius:8px;background:#f8fafc}.work-help summary,.advanced-actions summary{cursor:pointer;font-weight:700}.work-help p{margin:8px 0 0}.advanced-actions button{margin:10px 8px 0 0}.actions{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid #dfe5eb;padding:12px;margin:18px -16px -16px}.primary-action{background:#185c63!important;color:#fff}.product{border:1px solid #dfe5eb;border-radius:10px;padding:16px;margin:18px 0}.product h4{margin:0}.product p{line-height:1.6;color:#526278}.measurements{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}label{display:grid;gap:6px}.note textarea{width:100%;box-sizing:border-box;resize:vertical}input,textarea,button{font:inherit;padding:8px;border:1px solid #cbd5df;border-radius:6px}input{width:105px}button{background:#f5f7fa;cursor:pointer}button:disabled,input:disabled{opacity:.6;cursor:default}.actions{justify-content:flex-start;margin:14px 0}.table-wrap{overflow:auto;margin:14px 0}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e8ee}small{display:block;color:#69798a}details{margin:12px 0}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}[role=alert]{color:#a32929}[role=status]{color:#22663b}.notice{color:#97601c}li{margin-bottom:10px}input:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid #cf943f;outline-offset:2px}
 
-.document-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.document-actions button{min-height:44px;background:#185c63;color:white}.document-actions small{flex-basis:100%}.consumption-title{margin-top:20px!important}.quantity-changed{background:#fff5df}.difference-help{font-size:12px}.table-wrap input{box-sizing:border-box;max-width:100%}
+.stop-settlement{border:1px solid #d7b8a0;background:#fff8f1;border-radius:8px;padding:12px;margin:16px 0}.stop-settlement h4{margin:0 0 8px}.stop-settlement p{font-size:12px}.stop-material-row{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:8px;padding:10px 0;border-top:1px solid #ead8c9}.stop-material-row strong{grid-column:1/-1}.stop-material-row input{width:100%;box-sizing:border-box}.stop-material-row .stop-note{grid-column:1/-1}.stop-settlement.settled{background:#f1f7f3;border-color:#bfd5c5}@media(max-width:650px){.stop-material-row{grid-template-columns:1fr 1fr}}.document-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}.document-actions button{min-height:44px;background:#185c63;color:white}.document-actions small{flex-basis:100%}.consumption-title{margin-top:20px!important}.quantity-changed{background:#fff5df}.difference-help{font-size:12px}.table-wrap input{box-sizing:border-box;max-width:100%}
 @media(max-width:650px){.product-tabs{margin:12px 0}.product-tabs button{min-width:130px}.product{padding:10px}.product-workshop button{min-height:44px}.measurements{display:grid;grid-template-columns:1fr;width:100%}.measurements input{width:100%;box-sizing:border-box}.table-wrap{overflow:visible}.table-wrap table,.table-wrap tbody{display:block}.table-wrap thead{display:none}.table-wrap tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid #d8e2e8;border-radius:8px;padding:10px;margin-bottom:10px}.table-wrap td{display:block;padding:0;border:0;min-width:0}.table-wrap td:first-child{grid-column:1/-1;font-weight:600}.table-wrap td::before{content:attr(data-label);display:block;font-size:11px;color:#526571;font-weight:400;margin-bottom:4px}.table-wrap td:first-child::before{display:none}.table-wrap input{width:100%;min-height:44px;font-size:16px}.document-actions button{flex:1 1 180px}}
 </style>
