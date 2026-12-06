@@ -1,19 +1,39 @@
 import { apiOrigin } from "./auth.js";
 
-export async function paspartuArticles(token, partNo) {
-  const response = await fetch(
-    `${apiOrigin}/api/paspartu-articles?partNo=${encodeURIComponent(partNo)}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
+async function request(token, path, method = "GET", body = null) {
+  const response = await fetch(`${apiOrigin}/api${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
   let data;
-  try {
-    data = await response.json();
-  } catch {
-    /* Use the status-based fallback below. */
-  }
+  try { data = await response.json(); } catch { /* status fallback */ }
   if (!response.ok)
-    throw new Error(data?.message || "Не вдалося завантажити артикули паспарту.");
+    throw new Error(data?.message || "Не вдалося виконати операцію з каталогом паспарту.");
+  return data;
+}
+
+export async function paspartuArticles(token, partNo) {
+  const data = await request(token, `/paspartu-articles?partNo=${encodeURIComponent(partNo)}`);
   if (!Array.isArray(data))
     throw new Error("Сервер повернув некоректний каталог артикулів паспарту.");
   return data;
+}
+
+export async function listPaspartuArticles(token) {
+  const data = await request(token, "/admin/paspartu-articles");
+  if (!Array.isArray(data))
+    throw new Error("Сервер повернув некоректний каталог артикулів паспарту.");
+  return data;
+}
+
+export function createPaspartuArticle(token, article) {
+  return request(token, "/admin/paspartu-articles", "POST", article);
+}
+
+export function updatePaspartuArticle(token, id, changes) {
+  return request(token, `/admin/paspartu-articles/${encodeURIComponent(id)}`, "PUT", changes);
 }
