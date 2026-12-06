@@ -16,6 +16,7 @@ import {
 } from "vue";
 import { searchCustomers } from "../services/orders.js";
 import { calculatedOrder } from "../services/calculatedOrders.js";
+import { paspartuArticles } from "../services/paspartuArticles.js";
 import { openPreliminaryOrderInvoice } from "../services/preliminaryOrderInvoice.js";
 import {
   buildOrderDraft,
@@ -41,6 +42,9 @@ const artworks = ref([newArtwork(`art-${nextId++}`)]);
 const profiles = ref([]);
 const catalogBusy = ref(false);
 const catalogError = ref("");
+const paspartuCatalog = ref({ 5160: [], 28010: [] });
+const paspartuCatalogBusy = ref(false);
+const paspartuCatalogError = ref("");
 const busy = ref(false);
 const error = ref("");
 const result = ref(null);
@@ -384,6 +388,7 @@ watch(
   () => {
     invalidate();
     loadCatalog();
+    loadPaspartuCatalog();
   },
 );
 async function loadCatalog() {
@@ -400,12 +405,43 @@ async function loadCatalog() {
     if (token === props.session.token) catalogBusy.value = false;
   }
 }
+async function loadPaspartuCatalog() {
+  const token = props.session.token;
+  paspartuCatalogBusy.value = true;
+  paspartuCatalogError.value = "";
+  try {
+    const [ordinary, metallic] = await Promise.all([
+      paspartuArticles(token, 5160),
+      paspartuArticles(token, 28010),
+    ]);
+    if (token === props.session.token) {
+      paspartuCatalog.value = { 5160: ordinary, 28010: metallic };
+    }
+  } catch (e) {
+    if (token === props.session.token) paspartuCatalogError.value = e.message;
+  } finally {
+    if (token === props.session.token) paspartuCatalogBusy.value = false;
+  }
+}
+function articleOptions(partNo) {
+  return paspartuCatalog.value[Number(partNo)] || [];
+}
+function changeMatPart(sheet) {
+  const selected = articleOptions(sheet.partNo).some(
+    (article) => Number(article.id) === Number(sheet.paspartuArticleId),
+  );
+  if (!selected) sheet.paspartuArticleId = null;
+}
 function addSheet(artwork, group) {
   const choice = group.parts.find(
     ([id]) => !artwork[group.key].some((s) => Number(s.partNo) === id),
   );
   if (choice)
-    artwork[group.key].push({ partNo: choice[0], quantityPerProduct: 1 });
+    artwork[group.key].push({
+      partNo: choice[0],
+      quantityPerProduct: 1,
+      ...(group.key === "mats" ? { paspartuArticleId: null } : {}),
+    });
 }
 function outerSize(a) {
   const m = a.mats.length ? a.margins : {};
@@ -475,6 +511,7 @@ function reset() {
   artworks.value = [newArtwork(`art-${nextId++}`)];
 }
 onMounted(loadCatalog);
+onMounted(loadPaspartuCatalog);
 onMounted(loadLeadSettings);
 onBeforeUnmount(() => {
   revision++;
@@ -497,6 +534,10 @@ onBeforeUnmount(() => {
       Попередній розрахунок. Замовлення та резерв створюються після збереження.
     </p>
     <p v-if="catalogBusy" role="status">Завантажуємо каталог багетів…</p>
+    <p v-if="paspartuCatalogError" role="alert" class="form-message">
+      {{ paspartuCatalogError }}
+      <button type="button" @click="loadPaspartuCatalog">Повторити завантаження артикулів</button>
+    </p>
     <p v-if="catalogError" role="alert" class="form-message">
       {{ catalogError }}
       <button type="button" @click="loadCatalog">Повторити</button>
@@ -711,6 +752,24 @@ onBeforeUnmount(() => {
                     </option>
                   </select></label
                 >
+                <label
+                  v-if="group.key === 'mats' && [5160, 28010].includes(Number(sheet.partNo))"
+                  >Артикул / колір
+                  <select
+                    v-model.number="sheet.paspartuArticleId"
+                    :disabled="paspartuCatalogBusy"
+                    @change="changeMatPart(sheet)"
+                  >
+                    <option :value="null">Майстер обирає</option>
+                    <option
+                      v-for="article in articleOptions(sheet.partNo).filter(item => item.active)"
+                      :key="article.id"
+                      :value="article.id"
+                    >
+                      {{ article.articleCode }} — {{ article.name }}
+                    </option>
+                  </select>
+                </label>
                 <label
                   >Шарів<input
                     v-model="sheet.quantityPerProduct"
