@@ -725,6 +725,9 @@ onBeforeUnmount(() => {
               </select>
             </label>
           </div>
+          <p v-if="a.withFrame && a.frameSource === 'CUSTOMER'" class="estimate-muted">
+            Багет надає клієнт. Замість вартості багету буде нарахована комплексна робота з виготовлення рами.
+          </p>
           <label class="product-note"
             >Примітка до виробу<textarea
               v-model="a.note"
@@ -820,6 +823,9 @@ onBeforeUnmount(() => {
               </button>
             </fieldset>
           </div>
+          <p v-if="a.mats.some(sheet => sheet.materialSource === 'CUSTOMER')" class="estimate-muted">
+            Паспарту надає клієнт. Вартість матеріалу не додається; вирізання вікон розраховується окремою роботою.
+          </p>
           <fieldset v-if="a.mats.length">
             <legend>Поля паспарту, мм</legend>
             <details class="field-help"><summary>Як враховуються поля</summary><p class="estimate-muted">
@@ -894,6 +900,9 @@ onBeforeUnmount(() => {
                   <option value="CUSTOMER">Матеріал замовника</option>
                 </select>
               </label>
+              <p v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME' && a.underframeSource === 'CUSTOMER'" class="estimate-muted">
+                Підрамник надає клієнт. Нараховується лише робота з натяжки, без вартості підрамника та перемичок.
+              </p>
               <label
                 >Спосіб кріплення<select v-model="a.mountingType">
                   <option value="NONE">{{ a.artworkType === 'MIRROR' ? "Без кріплення" : "Без натяжки" }}</option>
