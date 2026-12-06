@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildEstimate, newArtwork, groups } from '../src/calculation/estimate.js'
 import { workshopSpecification, componentRoles } from '../src/calculation/workshopDocument.js'
+import { restoreOrderDraft } from '../src/calculation/orderDraft.js'
 const artwork = () => Object.assign(newArtwork('art-1'), { widthMm: 400, heightMm: 600, framePartNo: 29340, productQuantity: 2 })
 test('sheet counts and artwork geometry reach API without multiplying frame quantity', () => {
   const a = artwork()
@@ -75,4 +76,19 @@ test('workshop specification shows standard and oval windows as product-level va
   assert.equal(spec.rows.find(row => row.label === 'Вікна паспарту').value, '2 стандартних, 1 овальних · 3 всього на один виріб')
   assert.equal(componentRoles.PASPARTU_STANDARD_CUT, 'Стандартний виріз паспарту')
   assert.equal(componentRoles.PASPARTU_OVAL_CUT, 'Овальний виріз паспарту')
+})
+
+test('restoring an older order defaults missing passepartout window fields', () => {
+  const [restored] = restoreOrderDraft({
+    products: [{
+      clientProductId: 'legacy-1',
+      configuration: {
+        schemaVersion: 1,
+        draft: { form: { mats: [{ partNo: 29500, quantityPerProduct: 1 }] }, note: '' },
+      },
+    }],
+  })
+  assert.equal(restored.matWindowCount, '0')
+  assert.equal(restored.ovalMatWindowCount, '0')
+  assert.equal(restored.mats[0].partNo, 29500)
 })
