@@ -737,6 +737,10 @@ onBeforeUnmount(() => {
                 v-for="(sheet, si) in a[group.key]"
                 :key="si"
                 class="estimate-sheet"
+                :class="{
+                  'estimate-sheet--paspartu': group.key === 'mats',
+                  'estimate-sheet--article': group.key === 'mats' && [5160, 28010].includes(Number(sheet.partNo)),
+                }"
               >
                 <label
                   >Матеріал<select v-model="sheet.partNo" @change="changeMatPart(sheet)">
@@ -778,6 +782,7 @@ onBeforeUnmount(() => {
                 <label
                   >Шарів<input
                     v-model="sheet.quantityPerProduct"
+                    class="compact-quantity"
                     required
                     type="number"
                     min="1"
@@ -786,6 +791,7 @@ onBeforeUnmount(() => {
                 /></label>
                 <button
                   type="button"
+                  class="estimate-sheet-remove"
                   :aria-label="`Видалити матеріал із групи ${group.label}`"
                   @click="a[group.key].splice(si, 1)"
                 >
@@ -812,6 +818,7 @@ onBeforeUnmount(() => {
                 >{{ label
                 }}<input
                   v-model="a.margins[key]"
+                  class="compact-measure"
                   required
                   type="number"
                   min="0"
@@ -828,10 +835,10 @@ onBeforeUnmount(() => {
             </p>
             <div class="estimate-grid">
               <label>Усього вікон на виріб
-                <input v-model="a.matWindowCount" required type="number" min="0" max="10000" step="1" />
+                <input v-model="a.matWindowCount" class="compact-count" required type="number" min="0" max="10000" step="1" />
               </label>
               <label>З них овальних
-                <input v-model="a.ovalMatWindowCount" required type="number" min="0" :max="Number(a.matWindowCount) || 0" step="1" />
+                <input v-model="a.ovalMatWindowCount" class="compact-count" required type="number" min="0" :max="Number(a.matWindowCount) || 0" step="1" />
               </label>
             </div>
             <p v-if="Number(a.ovalMatWindowCount) > Number(a.matWindowCount)" role="alert">
@@ -1160,8 +1167,16 @@ onBeforeUnmount(() => {
 .estimate-page fieldset { min-width: 0; border: 1px solid #dfe7e1; border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
 .estimate-groups fieldset { margin: 0; background: #fbfcfb; }
 .estimate-page legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
-.estimate-sheet { display: grid; grid-template-columns: minmax(0, 1fr) 64px 40px; align-items: end; gap: 6px; margin-bottom: 8px; }
-.estimate-sheet button { padding: 6px; font-size: 20px; }
+.estimate-sheet { display: grid; grid-template-columns: minmax(0, 1fr) 76px 32px; align-items: end; gap: 8px; margin-bottom: 8px; }
+.estimate-sheet--article { grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.35fr) 76px 32px; }
+.estimate-sheet > label { min-width: 0; }
+.estimate-sheet input.compact-quantity { width: 76px; max-width: 76px; text-align: center; padding-left: 5px; padding-right: 5px; }
+.estimate-sheet-remove { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px !important; padding: 0 !important; border-radius: 7px; font-size: 17px !important; line-height: 1; }
+.estimate-page input[type="number"] { max-width: 150px; }
+.estimate-page input.compact-measure { max-width: 104px; }
+.estimate-page input.compact-count { max-width: 92px; }
+.estimate-grid:has(.compact-measure) { grid-template-columns: repeat(4, minmax(0, 104px)); }
+.estimate-grid:has(.compact-count) { grid-template-columns: repeat(2, minmax(0, 120px)); }
 .estimate-muted { font-size: 12px; color: #607168; margin: 8px 0; }
 .estimate-page .estimate-check { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; }
 .estimate-page input[type=checkbox] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; accent-color: #254d3a; }
@@ -1182,7 +1197,8 @@ onBeforeUnmount(() => {
  .estimate-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
  .geometry-grid { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) minmax(100px, 1fr) minmax(200px, 2fr); }
  .estimate-frame { grid-column: auto; }
- .estimate-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+ .estimate-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .estimate-groups fieldset:has(.estimate-sheet--paspartu) { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
  .estimate-page { padding: 12px 10px 24px; }
@@ -1196,7 +1212,10 @@ onBeforeUnmount(() => {
  .estimate-grid { gap: 10px 8px; }
  .customer-grid, .estimate-grid:not(.geometry-grid):has(select) { grid-template-columns: 1fr; }
  .geometry-grid label { font-size: 12px; }
- .estimate-sheet { grid-template-columns: minmax(0, 1fr) 60px 44px; }
+ .estimate-sheet { grid-template-columns: minmax(0, 1fr) 68px 32px; gap: 6px; }
+ .estimate-sheet--article { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 68px 32px; }
+ .estimate-sheet-remove { width: 32px; min-width: 32px; height: 32px; min-height: 32px !important; }
+ .estimate-grid:has(.compact-measure) { grid-template-columns: repeat(2, minmax(0, 104px)); }
  .estimate-page fieldset { padding: 10px; }
  .submit-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .submit-actions .primary { grid-column: 1 / -1; }
