@@ -359,6 +359,8 @@ const roles = {
   CANVAS: "Полотно",
   STRETCH_MATERIAL: "Матеріал натяжки",
   STRETCH_WORK: "Робота з натяжки",
+  PASPARTU_STANDARD_CUT: "Стандартний виріз паспарту",
+  PASPARTU_OVAL_CUT: "Овальний виріз паспарту",
 };
 const units = { METER: "м", SQUARE_METER: "м²", PIECE: "шт." };
 const money = (value) =>
@@ -750,6 +752,9 @@ onBeforeUnmount(() => {
                     >
                       {{ name }}
                     </option>
+                    <option v-if="group.key === 'mats' && Number(sheet.partNo) === 29500" :value="29500">
+                      Овальне паспарту (застарілий вибір)
+                    </option>
                   </select></label
                 >
                 <label
@@ -814,6 +819,24 @@ onBeforeUnmount(() => {
                   step="0.001"
               /></label>
             </div>
+          </fieldset>
+          <fieldset v-if="a.mats.length">
+            <legend>Вікна паспарту</legend>
+            <p class="estimate-muted">
+              Кількість задається на весь виріб, незалежно від кількості шарів.
+              Овальні вікна є частиною загальної кількості.
+            </p>
+            <div class="estimate-grid">
+              <label>Усього вікон на виріб
+                <input v-model="a.matWindowCount" required type="number" min="0" max="10000" step="1" />
+              </label>
+              <label>З них овальних
+                <input v-model="a.ovalMatWindowCount" required type="number" min="0" :max="Number(a.matWindowCount) || 0" step="1" />
+              </label>
+            </div>
+            <p v-if="Number(a.ovalMatWindowCount) > Number(a.matWindowCount)" role="alert">
+              Кількість овальних вікон не може перевищувати загальну кількість.
+            </p>
           </fieldset>
           <p v-if="a.widthMm && a.heightMm">
             Зовнішній розмір матеріалів: <strong>{{ outerSize(a) }}</strong>

@@ -1,6 +1,6 @@
 import { branchDimensions } from './workshopHistory.js'
 export const documentUnits = { METER: 'м', SQUARE_METER: 'м²', PIECE: 'шт' }
-export const componentRoles = { FRAME: 'Багет', GLASS: 'Скло / дзеркало', BACKING: 'Задник', MAT: 'Паспарту', UNDERFRAME: 'Підрамник', CANVAS: 'Полотно', MOUNTING: 'Натяжка', HANGER: 'Підвіс', CORD: 'Шнур', POZZI: 'Лапка pozzi' }
+export const componentRoles = { FRAME: 'Багет', GLASS: 'Скло / дзеркало', BACKING: 'Задник', MAT: 'Паспарту', UNDERFRAME: 'Підрамник', CANVAS: 'Полотно', MOUNTING: 'Натяжка', HANGER: 'Підвіс', CORD: 'Шнур', POZZI: 'Лапка pozzi', PASPARTU_STANDARD_CUT: 'Стандартний виріз паспарту', PASPARTU_OVAL_CUT: 'Овальний виріз паспарту' }
 const present = x => x != null && String(x).trim() !== '' && Number.isFinite(Number(x))
 export const numberText = x => present(x) ? Number(x).toLocaleString('uk-UA', { maximumFractionDigits: 6 }) : '—'
 export function consumptionDifference(line) {
@@ -34,6 +34,16 @@ export function workshopSpecification(product) {
      return `${type}: ${article.articleCode} — ${article.name}${article.active ? '' : ' (неактивний артикул)'}`
     }).filter(Boolean)
     rows.push({ label: 'Артикул / колір', value: selections.length ? selections.join('; ') : 'Майстер обирає' })
+     const totalWindowValue = surface.matWindowCount ?? form.matWindowCount
+     const ovalWindowValue = surface.ovalMatWindowCount ?? form.ovalMatWindowCount
+     if (present(totalWindowValue) || present(ovalWindowValue)) {
+      const totalWindows = present(totalWindowValue) ? Number(totalWindowValue) : 0
+      const ovalWindows = present(ovalWindowValue) ? Number(ovalWindowValue) : 0
+      rows.push({
+       label: 'Вікна паспарту',
+       value: `${numberText(totalWindows - ovalWindows)} стандартних, ${numberText(ovalWindows)} овальних · ${numberText(totalWindows)} всього на один виріб`
+      })
+     }
    }
   }
  }

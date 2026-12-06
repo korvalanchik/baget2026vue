@@ -34,6 +34,9 @@ export function restoreOrderDraft(order) {
     if (p.configuration?.schemaVersion !== 1 || !p.configuration?.draft?.form)
       throw new Error("Непідтримувана версія конфігурації виробу.");
     const a = JSON.parse(JSON.stringify(p.configuration.draft.form));
+    // Older saved orders predate product-level passepartout window counts.
+    a.matWindowCount ??= "0";
+    a.ovalMatWindowCount ??= "0";
     a.id = p.clientProductId;
     a.note = p.configuration.draft.note || "";
     return a;
