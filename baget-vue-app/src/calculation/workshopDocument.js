@@ -34,9 +34,11 @@ export function workshopSpecification(product) {
      return `${type}: ${article.articleCode} — ${article.name}${article.active ? '' : ' (неактивний артикул)'}`
     }).filter(Boolean)
     rows.push({ label: 'Артикул / колір', value: selections.length ? selections.join('; ') : 'Майстер обирає' })
-     if (present(form.matWindowCount) || present(form.ovalMatWindowCount)) {
-      const totalWindows = present(form.matWindowCount) ? Number(form.matWindowCount) : 0
-      const ovalWindows = present(form.ovalMatWindowCount) ? Number(form.ovalMatWindowCount) : 0
+     const totalWindowValue = surface.matWindowCount ?? form.matWindowCount
+     const ovalWindowValue = surface.ovalMatWindowCount ?? form.ovalMatWindowCount
+     if (present(totalWindowValue) || present(ovalWindowValue)) {
+      const totalWindows = present(totalWindowValue) ? Number(totalWindowValue) : 0
+      const ovalWindows = present(ovalWindowValue) ? Number(ovalWindowValue) : 0
       rows.push({
        label: 'Вікна паспарту',
        value: `${numberText(totalWindows - ovalWindows)} стандартних, ${numberText(ovalWindows)} овальних · ${numberText(totalWindows)} всього на один виріб`
