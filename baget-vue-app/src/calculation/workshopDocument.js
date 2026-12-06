@@ -1,6 +1,6 @@
 import { branchDimensions } from './workshopHistory.js'
 export const documentUnits = { METER: 'м', SQUARE_METER: 'м²', PIECE: 'шт' }
-export const componentRoles = { FRAME: 'Багет', GLASS: 'Скло / дзеркало', BACKING: 'Задник', MAT: 'Паспарту', UNDERFRAME: 'Підрамник', CANVAS: 'Полотно', MOUNTING: 'Натяжка', HANGER: 'Підвіс', CORD: 'Шнур', POZZI: 'Лапка pozzi', PASPARTU_STANDARD_CUT: 'Стандартний виріз паспарту', PASPARTU_OVAL_CUT: 'Овальний виріз паспарту' }
+export const componentRoles = { FRAME: 'Багет', GLASS: 'Скло / дзеркало', BACKING: 'Задник', MAT: 'Паспарту', UNDERFRAME: 'Підрамник', CANVAS: 'Полотно', MOUNTING: 'Натяжка', HANGER: 'Підвіс', CORD: 'Шнур', POZZI: 'Лапка pozzi', PASPARTU_STANDARD_CUT: 'Стандартний виріз паспарту', PASPARTU_OVAL_CUT: 'Овальний виріз паспарту', CUSTOMER_FRAME_MANUFACTURE: 'Виготовлення рами з матеріалу замовника' }
 const present = x => x != null && String(x).trim() !== '' && Number.isFinite(Number(x))
 export const numberText = x => present(x) ? Number(x).toLocaleString('uk-UA', { maximumFractionDigits: 6 }) : '—'
 export function consumptionDifference(line) {
@@ -17,9 +17,16 @@ export function workshopSpecification(product) {
  const kind = mounting?.canvasType || form.artworkType
  const rows = [{ label: 'Виріб', value: names[kind] || 'Оформлення роботи' }]
  if (framing || Object.hasOwn(form, 'withFrame')) rows.push({ label: 'Оформлення', value: (framing ? Boolean(framing.framePartNo) : form.withFrame) ? 'З рамою' : 'Без рами' })
+ const frameSource = framing?.frameSource || form.frameSource || 'STOCK'
+ if ((framing?.framePartNo || form.withFrame) && frameSource === 'CUSTOMER')
+  rows.push({ label: 'Багет', value: 'Матеріал замовника — виготовлення рами окремою роботою' })
  if (surface.antiFrame) rows.push({ label: 'Антирама', value: 'Так' })
  const mount = mounting?.mountingType || form.mountingType
  if (mount) rows.push({ label: 'Натяжка', value: ({ NONE: 'Без натяжки', PLANE: 'На площину', UNDERFRAME: 'На підрамник' })[mount] || mount })
+ if (mount === 'UNDERFRAME' && mounting?.underframeSource === 'CUSTOMER')
+  rows.push({ label: 'Підрамник', value: 'Матеріал замовника' })
+ if (kind && kind !== 'NONE' && form.canvasSource === 'CUSTOMER')
+  rows.push({ label: 'Полотно', value: 'Матеріал замовника' })
  for (const [key, label] of [['glass', 'Скло / дзеркало'], ['backings', 'Задник'], ['mats', 'Паспарту']]) {
   const layers = surface[key]
   if (Array.isArray(layers) && layers.length) {
@@ -34,6 +41,11 @@ export function workshopSpecification(product) {
      return `${type}: ${article.articleCode} — ${article.name}${article.active ? '' : ' (неактивний артикул)'}`
     }).filter(Boolean)
     rows.push({ label: 'Артикул / колір', value: selections.length ? selections.join('; ') : 'Майстер обирає' })
+    const sources = articleLayers.map(layer => {
+     const type = ({ 5160: 'Звичайне', 28010: 'Металізоване', 29500: 'Овальне' })[Number(layer.partNo)] || `Матеріал ${layer.partNo}`
+     return `${type}: ${(layer.materialSource || 'STOCK') === 'CUSTOMER' ? 'матеріал замовника' : 'матеріал майстерні'}`
+    })
+    rows.push({ label: 'Джерело паспарту', value: sources.join('; ') })
      const totalWindowValue = surface.matWindowCount ?? form.matWindowCount
      const ovalWindowValue = surface.ovalMatWindowCount ?? form.ovalMatWindowCount
      if (present(totalWindowValue) || present(ovalWindowValue)) {

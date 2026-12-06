@@ -37,6 +37,12 @@ export function restoreOrderDraft(order) {
     // Older saved orders predate product-level passepartout window counts.
     a.matWindowCount ??= "0";
     a.ovalMatWindowCount ??= "0";
+    a.frameSource ??= "STOCK";
+    a.underframeSource ??= "STOCK";
+    a.mats = (a.mats || []).map(layer => ({
+      ...layer,
+      materialSource: layer.materialSource || "STOCK",
+    }));
     a.id = p.clientProductId;
     a.note = p.configuration.draft.note || "";
     return a;

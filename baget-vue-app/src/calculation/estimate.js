@@ -50,6 +50,8 @@ export function newArtwork(id) {
   return {
     id,
     withFrame: true,
+    frameSource: "STOCK",
+    underframeSource: "STOCK",
     antiFrame: false,
     includeUnderframeFasteners: false,
     includeBackingHanger: false,
@@ -119,6 +121,7 @@ export function buildEstimate(artworks) {
               true,
             )
           : null,
+        ...(a.withFrame ? { frameSource: a.frameSource || "STOCK" } : {}),
       };
       {
         for (const group of groups) {
@@ -135,6 +138,7 @@ export function buildEstimate(artworks) {
                 10000,
                 true,
               ),
+              ...(group.key === "mats" ? { materialSource: s.materialSource || "STOCK" } : {}),
             };
           });
           if (
@@ -175,6 +179,8 @@ export function buildEstimate(artworks) {
             product.matWindowCount,
             true,
           );
+          if (a.mats.some(s => s.materialSource === "CUSTOMER") && product.matWindowCount === 0)
+            throw new Error("Для паспарту замовника задайте кількість вікон, щоб розрахувати роботу з вирізання.");
         }
       }
       if (a.withFrame || a.includeBackingHanger) {
@@ -285,6 +291,7 @@ export function buildEstimate(artworks) {
             mountingType: "UNDERFRAME",
             canvasType: a.artworkType,
             underframePartNo: underframe,
+            underframeSource: a.underframeSource || "STOCK",
             ...(underframeSuspension ? { suspension: underframeSuspension } : {}),
             ...(canvas ? { canvasPartNo: canvas } : {}),
           },
