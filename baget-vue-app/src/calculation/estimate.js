@@ -24,7 +24,6 @@ export const groups = [
     parts: [
       [5160, "Звичайне"],
       [28010, "Металізоване"],
-      [29500, "Овальне"],
     ],
   },
 ];
@@ -66,6 +65,8 @@ export function newArtwork(id) {
     glass: [],
     backings: [],
     mats: [],
+    matWindowCount: "0",
+    ovalMatWindowCount: "0",
     margins: { leftMm: 0, rightMm: 0, topMm: 0, bottomMm: 0 },
     hangerMode: "AUTO",
     hangerPartNo: "",
@@ -122,7 +123,8 @@ export function buildEstimate(artworks) {
       {
         for (const group of groups) {
           product[group.key] = a[group.key].map((s) => {
-            if (!group.parts.some(([id]) => id === Number(s.partNo)))
+            const legacyOvalMat = group.key === "mats" && Number(s.partNo) === 29500;
+            if (!group.parts.some(([id]) => id === Number(s.partNo)) && !legacyOvalMat)
               throw new Error("Оберіть матеріал зі списку.");
             return {
               partNo: Number(s.partNo),
@@ -159,6 +161,20 @@ export function buildEstimate(artworks) {
               100000
           )
             throw new Error("Розмір із паспарту перевищує 100000 мм.");
+          product.matWindowCount = number(
+            a.matWindowCount ?? 0,
+            "Кількість вікон паспарту",
+            0,
+            10000,
+            true,
+          );
+          product.ovalMatWindowCount = number(
+            a.ovalMatWindowCount ?? 0,
+            "Кількість овальних вікон",
+            0,
+            product.matWindowCount,
+            true,
+          );
         }
       }
       if (a.withFrame || a.includeBackingHanger) {
