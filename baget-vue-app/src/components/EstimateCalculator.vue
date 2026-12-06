@@ -761,11 +761,12 @@ onBeforeUnmount(() => {
                   >
                     <option :value="null">Майстер обирає</option>
                     <option
-                      v-for="article in articleOptions(sheet.partNo).filter(item => item.active)"
+                      v-for="article in articleOptions(sheet.partNo).filter(item => item.active || Number(item.id) === Number(sheet.paspartuArticleId))"
                       :key="article.id"
                       :value="article.id"
+                      :disabled="!article.active"
                     >
-                      {{ article.articleCode }} — {{ article.name }}
+                      {{ article.articleCode }} — {{ article.name }}{{ article.active ? "" : " (неактивний)" }}
                     </option>
                   </select>
                 </label>
