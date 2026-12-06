@@ -25,6 +25,16 @@ export function workshopSpecification(product) {
   if (Array.isArray(layers) && layers.length) {
    const count = layers.reduce((n, l) => n + (present(l.quantityPerProduct) ? Number(l.quantityPerProduct) : 1), 0)
    rows.push({ label, value: `${numberText(count)} шарів на один виріб` })
+   if (key === 'mats') {
+    const articleLayers = Array.isArray(form.mats) ? form.mats : layers
+    const selections = articleLayers.map(layer => {
+     const article = layer.paspartuArticle
+     const type = ({ 5160: 'Звичайне', 28010: 'Металізоване', 29500: 'Овальне' })[Number(layer.partNo)] || `Матеріал ${layer.partNo}`
+     if (!article?.articleCode) return null
+     return `${type}: ${article.articleCode} — ${article.name}${article.active ? '' : ' (неактивний артикул)'}`
+    }).filter(Boolean)
+    rows.push({ label: 'Артикул / колір', value: selections.length ? selections.join('; ') : 'Майстер обирає' })
+   }
   }
  }
  const margins = surface.matMargins || form.margins
