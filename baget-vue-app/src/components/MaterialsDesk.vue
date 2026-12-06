@@ -8,6 +8,7 @@ import FrameSamplesDesk from './FrameSamplesDesk.vue'
 import StocktakeDesk from './StocktakeDesk.vue'
 import MaterialCard from './MaterialCard.vue'
 import ProductTracking from './ProductTracking.vue'
+import PaspartuArticleCatalog from './PaspartuArticleCatalog.vue'
 const receiptDesk=ref(null), receiptBusy=ref(false)
 async function openPricedReceipt(id){if(receiptBusy.value)return;tab.value='receipts';await nextTick();await receiptDesk.value.start(id)}
 const tab = ref('procurement')
@@ -18,6 +19,7 @@ async function openDocument(doc) {
   else { trackedProduct.value = Number(doc.id) }
 }
 const props = defineProps({ session: { type: Object, required: true } })
+const isAdmin = computed(() => props.session.roles?.includes('ROLE_ADMIN') === true)
 const rows = ref([]), selected = ref(null), q = ref(''), page = ref(0), shortage = ref(false), busy = ref(false), error = ref(''), message = ref('')
 const action = ref('RECEIPT'), quantity = ref(''), note = ref('')
 const createOpen = ref(false), suppliers = ref([])
@@ -123,7 +125,7 @@ function createMaterial() {
 onMounted(() => refresh())
 </script>
 <template>
-  <nav class="material-tabs"><button :disabled="receiptBusy" :class="{ active: tab === 'receipts' }" @click="tab = 'receipts'">Прихід і собівартість</button><button :class="{ active: tab === 'inventory' }" @click="tab = 'inventory'">Акти інвентаризації</button><button :class="{ active: tab === 'samples' }" @click="tab = 'samples'">Зразки багету по філіях</button><button :class="{ active: tab === 'procurement' }" @click="tab = 'procurement'">Потреби та постачання</button><button :class="{ active: tab === 'stock' }" @click="tab = 'stock'; refresh()">Залишки та інвентаризація</button><button class="create-material-button" :disabled="busy" @click="openCreate">＋ Новий артикул</button></nav>
+  <nav class="material-tabs"><button :disabled="receiptBusy" :class="{ active: tab === 'receipts' }" @click="tab = 'receipts'">Прихід і собівартість</button><button :class="{ active: tab === 'inventory' }" @click="tab = 'inventory'">Акти інвентаризації</button><button :class="{ active: tab === 'samples' }" @click="tab = 'samples'">Зразки багету по філіях</button><button :class="{ active: tab === 'procurement' }" @click="tab = 'procurement'">Потреби та постачання</button><button :class="{ active: tab === 'stock' }" @click="tab = 'stock'; refresh()">Залишки та інвентаризація</button><button v-if="isAdmin" :class="{ active: tab === 'paspartu' }" @click="tab = 'paspartu'">Каталог паспарту</button><button class="create-material-button" :disabled="busy" @click="openCreate">＋ Новий артикул</button></nav>
   <article v-if="createOpen" class="material-creator">
     <form @submit.prevent="createMaterial">
       <h2>Новий артикул матеріалу</h2>
@@ -179,6 +181,7 @@ onMounted(() => refresh())
       <div class="tools"><button type="submit" :disabled="busy">Створити матеріал</button><button type="button" :disabled="busy" @click="createOpen = false">Скасувати</button></div>
     </form>
   </article>
+  <PaspartuArticleCatalog v-if="tab === 'paspartu' && isAdmin" :session="session" />
   <ReceiptCostDesk ref="receiptDesk" v-show="tab === 'receipts'" :session="session" @busy="receiptBusy=$event" />
   <StocktakeDesk ref="stocktakeDesk" v-show="tab === 'inventory'" :session="session" />
   <FrameSamplesDesk v-if="tab === 'samples'" :session="session" />
