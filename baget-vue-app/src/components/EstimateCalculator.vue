@@ -737,7 +737,7 @@ onBeforeUnmount(() => {
                 class="estimate-sheet"
               >
                 <label
-                  >Матеріал<select v-model="sheet.partNo">
+                  >Матеріал<select v-model="sheet.partNo" @change="changeMatPart(sheet)">
                     <option
                       v-for="[id, name] in group.parts"
                       :key="id"
@@ -758,7 +758,6 @@ onBeforeUnmount(() => {
                   <select
                     v-model.number="sheet.paspartuArticleId"
                     :disabled="paspartuCatalogBusy"
-                    @change="changeMatPart(sheet)"
                   >
                     <option :value="null">Майстер обирає</option>
                     <option
