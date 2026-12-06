@@ -47,6 +47,7 @@ test('passepartout window counts are product-level and validate oval subset', ()
   a.matWindowCount = '3'
   a.ovalMatWindowCount = '1'
   const p = buildEstimate([a]).items[0].product
+  assert.equal(p.productQuantity, 2)
   assert.equal(p.matWindowCount, 3)
   assert.equal(p.ovalMatWindowCount, 1)
   for (const [total, oval] of [['2', '3'], ['1.5', '0'], ['2', '1.5'], ['10001', '0'], ['', '0']]) {
@@ -69,9 +70,16 @@ test('workshop specification shows standard and oval windows as product-level va
   const spec = workshopSpecification({
     configuration: { draft: { form: {
       mats: [{ partNo: 5160, quantityPerProduct: 2 }],
-      matWindowCount: 3,
-      ovalMatWindowCount: 1,
-    }, components: [] } },
+      matWindowCount: 9,
+      ovalMatWindowCount: 4,
+    }, components: [{
+      kind: 'PRODUCT',
+      product: {
+        mats: [{ partNo: 5160, quantityPerProduct: 2 }],
+        matWindowCount: 3,
+        ovalMatWindowCount: 1,
+      },
+    }] } },
   })
   assert.equal(spec.rows.find(row => row.label === 'Вікна паспарту').value, '2 стандартних, 1 овальних · 3 всього на один виріб')
   assert.equal(componentRoles.PASPARTU_STANDARD_CUT, 'Стандартний виріз паспарту')
