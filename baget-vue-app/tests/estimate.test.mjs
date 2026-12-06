@@ -86,6 +86,56 @@ test('workshop specification shows standard and oval windows as product-level va
   assert.equal(componentRoles.PASPARTU_OVAL_CUT, 'Овальний виріз паспарту')
 })
 
+test('customer-supplied frame and passepartout are serialized as material sources', () => {
+  const a = artwork()
+  a.frameSource = 'CUSTOMER'
+  a.mats = [{ partNo: 5160, quantityPerProduct: 2, materialSource: 'CUSTOMER' }]
+  a.matWindowCount = '3'
+  const p = buildEstimate([a]).items[0].product
+  assert.equal(p.frameSource, 'CUSTOMER')
+  assert.equal(p.mats[0].materialSource, 'CUSTOMER')
+})
+
+test('customer underframe source is sent only with underframe stretching', () => {
+  const a = artwork()
+  a.withFrame = false
+  a.artworkType = 'PRINT'
+  a.underframePartNo = 28060
+  a.mountingType = 'UNDERFRAME'
+  a.underframeSource = 'CUSTOMER'
+  a.canvasSource = 'CUSTOMER'
+  const mounting = buildEstimate([a]).items.find(item => item.kind === 'MOUNTING').mounting
+  assert.equal(mounting.underframeSource, 'CUSTOMER')
+  assert.equal(mounting.canvasPartNo, undefined)
+})
+
+test('workshop specification identifies customer-supplied materials and frame work', () => {
+  const spec = workshopSpecification({
+    configuration: { draft: {
+      form: {
+        withFrame: true,
+        frameSource: 'CUSTOMER',
+        artworkType: 'PRINT',
+        canvasSource: 'CUSTOMER',
+        mats: [{ partNo: 5160, quantityPerProduct: 1, materialSource: 'CUSTOMER' }],
+      },
+      components: [
+        { kind: 'PRODUCT', product: {
+          framePartNo: 29340,
+          frameSource: 'CUSTOMER',
+          mats: [{ partNo: 5160, quantityPerProduct: 1, materialSource: 'CUSTOMER' }],
+        } },
+        { kind: 'MOUNTING', mounting: { mountingType: 'UNDERFRAME', canvasType: 'PRINT', underframeSource: 'CUSTOMER' } },
+      ],
+    } },
+  })
+  assert.equal(spec.rows.find(row => row.label === 'Багет').value, 'Матеріал замовника — виготовлення рами окремою роботою')
+  assert.equal(spec.rows.find(row => row.label === 'Підрамник').value, 'Матеріал замовника')
+  assert.equal(spec.rows.find(row => row.label === 'Полотно').value, 'Матеріал замовника')
+  assert.match(spec.rows.find(row => row.label === 'Джерело паспарту').value, /матеріал замовника/)
+  assert.equal(componentRoles.CUSTOMER_FRAME_MANUFACTURE, 'Виготовлення рами з матеріалу замовника')
+})
+
 test('restoring an older order defaults missing passepartout window fields', () => {
   const [restored] = restoreOrderDraft({
     products: [{
@@ -99,4 +149,7 @@ test('restoring an older order defaults missing passepartout window fields', () 
   assert.equal(restored.matWindowCount, '0')
   assert.equal(restored.ovalMatWindowCount, '0')
   assert.equal(restored.mats[0].partNo, 29500)
+  assert.equal(restored.frameSource, 'STOCK')
+  assert.equal(restored.underframeSource, 'STOCK')
+  assert.equal(restored.mats[0].materialSource, 'STOCK')
 })
