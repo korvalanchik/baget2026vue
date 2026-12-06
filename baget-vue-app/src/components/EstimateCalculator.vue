@@ -362,7 +362,6 @@ const roles = {
   STRETCH_WORK: "Робота з натяжки",
   PASPARTU_STANDARD_CUT: "Стандартний виріз паспарту",
   PASPARTU_OVAL_CUT: "Овальний виріз паспарту",
-  CUSTOMER_FRAME_MANUFACTURE: "Виготовлення рами з матеріалу замовника",
 };
 const units = { METER: "м", SQUARE_METER: "м²", PIECE: "шт." };
 const money = (value) =>
