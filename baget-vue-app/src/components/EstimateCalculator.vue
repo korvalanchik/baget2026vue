@@ -346,6 +346,7 @@ const marginFields = [
 ];
 const roles = {
   FRAME: "Рама",
+  CUSTOMER_FRAME_MANUFACTURE: "Виготовлення рами з матеріалу замовника",
   GLASS: "Скло",
   MIRROR: "Дзеркало",
   MAT: "Паспарту",
@@ -361,6 +362,7 @@ const roles = {
   STRETCH_WORK: "Робота з натяжки",
   PASPARTU_STANDARD_CUT: "Стандартний виріз паспарту",
   PASPARTU_OVAL_CUT: "Овальний виріз паспарту",
+  CUSTOMER_FRAME_MANUFACTURE: "Виготовлення рами з матеріалу замовника",
 };
 const units = { METER: "м", SQUARE_METER: "м²", PIECE: "шт." };
 const money = (value) =>
@@ -442,7 +444,7 @@ function addSheet(artwork, group) {
     artwork[group.key].push({
       partNo: choice[0],
       quantityPerProduct: 1,
-      ...(group.key === "mats" ? { paspartuArticleId: null } : {}),
+      ...(group.key === "mats" ? { paspartuArticleId: null, materialSource: "STOCK" } : {}),
     });
 }
 function outerSize(a) {
@@ -717,6 +719,12 @@ onBeforeUnmount(() => {
               :disabled="catalogBusy"
               :input-id="`${a.id}-frame`"
             />
+            <label v-if="a.withFrame" class="estimate-frame-source"
+              >Джерело багету<select v-model="a.frameSource">
+                <option value="STOCK">Матеріал майстерні</option>
+                <option value="CUSTOMER">Матеріал замовника</option>
+              </select>
+            </label>
           </div>
           <label class="product-note"
             >Примітка до виробу<textarea
@@ -777,6 +785,12 @@ onBeforeUnmount(() => {
                     >
                       {{ article.articleCode }} — {{ article.name }}{{ article.active ? "" : " (неактивний)" }}
                     </option>
+                  </select>
+                </label>
+                <label v-if="group.key === 'mats'"
+                  >Джерело паспарту<select v-model="sheet.materialSource">
+                    <option value="STOCK">Майстерня</option>
+                    <option value="CUSTOMER">Замовника</option>
                   </select>
                 </label>
                 <label
@@ -875,6 +889,12 @@ onBeforeUnmount(() => {
                   </option>
                 </select></label
               >
+              <label v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME'"
+                >Джерело підрамника<select v-model="a.underframeSource">
+                  <option value="STOCK">Матеріал майстерні</option>
+                  <option value="CUSTOMER">Матеріал замовника</option>
+                </select>
+              </label>
               <label
                 >Спосіб кріплення<select v-model="a.mountingType">
                   <option value="NONE">{{ a.artworkType === 'MIRROR' ? "Без кріплення" : "Без натяжки" }}</option>
@@ -1168,7 +1188,9 @@ onBeforeUnmount(() => {
 .estimate-groups fieldset { margin: 0; background: #fbfcfb; }
 .estimate-page legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
 .estimate-sheet { display: grid; grid-template-columns: minmax(0, 1fr) 76px 32px; align-items: end; gap: 8px; margin-bottom: 8px; }
-.estimate-sheet--article { grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.35fr) 76px 32px; }
+.estimate-sheet--paspartu { grid-template-columns: minmax(150px, 1fr) 128px 76px 32px; }
+.estimate-sheet--article { grid-template-columns: minmax(140px, 1fr) minmax(170px, 1.25fr) 128px 76px 32px; }
+.estimate-frame-source { grid-column: 1 / -1; max-width: 260px; }
 .estimate-sheet > label { min-width: 0; }
 .estimate-sheet input.compact-quantity { width: 76px; max-width: 76px; text-align: center; padding-left: 5px; padding-right: 5px; }
 .estimate-sheet-remove { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px !important; padding: 0 !important; border-radius: 7px; font-size: 17px !important; line-height: 1; }
@@ -1195,7 +1217,8 @@ onBeforeUnmount(() => {
 .estimate-frame :deep(label) { margin-bottom: 5px; line-height: 1.4; }
 @container (min-width: 920px) {
  .estimate-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
- .geometry-grid { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) minmax(100px, 1fr) minmax(200px, 2fr); }
+ .geometry-grid { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) minmax(100px, 1fr) minmax(200px, 2fr) minmax(160px, 1fr); }
+ .estimate-frame-source { grid-column: auto; max-width: none; }
  .estimate-frame { grid-column: auto; }
  .estimate-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .estimate-groups fieldset:has(.estimate-sheet--paspartu) { grid-column: 1 / -1; }
@@ -1213,7 +1236,8 @@ onBeforeUnmount(() => {
  .customer-grid, .estimate-grid:not(.geometry-grid):has(select) { grid-template-columns: 1fr; }
  .geometry-grid label { font-size: 12px; }
  .estimate-sheet { grid-template-columns: minmax(0, 1fr) 68px 32px; gap: 6px; }
- .estimate-sheet--article { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 68px 32px; }
+ .estimate-sheet--paspartu, .estimate-sheet--article { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .estimate-frame-source { grid-column: 1 / -1; max-width: none; }
  .estimate-sheet-remove { width: 32px; min-width: 32px; height: 32px; min-height: 32px !important; }
  .estimate-grid:has(.compact-measure) { grid-template-columns: repeat(2, minmax(0, 104px)); }
  .estimate-page fieldset { padding: 10px; }
