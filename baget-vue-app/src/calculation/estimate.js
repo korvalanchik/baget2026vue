@@ -67,7 +67,7 @@ export function newArtwork(id) {
     glass: [],
     backings: [],
     mats: [],
-    matWindowCount: "0",
+    matWindowCount: "1",
     ovalMatWindowCount: "0",
     margins: { leftMm: 0, rightMm: 0, topMm: 0, bottomMm: 0 },
     hangerMode: "AUTO",
