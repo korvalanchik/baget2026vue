@@ -10,6 +10,22 @@ test('new artwork defaults to one passepartout window', () => {
   assert.equal(a.matWindowCount, '1')
   assert.equal(a.ovalMatWindowCount, '0')
 })
+test('new artwork defaults to equal passepartout margins', () => {
+  const a = newArtwork('art-default')
+  assert.equal(a.sameMargins, true)
+  assert.deepEqual(a.margins, { leftMm: 0, rightMm: 0, topMm: 0, bottomMm: 0 })
+})
+test('restoring a legacy draft preserves unequal passepartout margins', () => {
+  const order = { products: [{
+    clientProductId: 'art-legacy',
+    configuration: { schemaVersion: 1, draft: { form: {
+      margins: { leftMm: 40, rightMm: 50, topMm: 40, bottomMm: 50 },
+    } } },
+  }] }
+  const [a] = restoreOrderDraft(order)
+  assert.equal(a.sameMargins, false)
+  assert.deepEqual(a.margins, { leftMm: 40, rightMm: 50, topMm: 40, bottomMm: 50 })
+})
 test('sheet counts and artwork geometry reach API without multiplying frame quantity', () => {
   const a = artwork()
   a.glass = [{partNo:12670,quantityPerProduct:2},{partNo:27510,quantityPerProduct:1}]
