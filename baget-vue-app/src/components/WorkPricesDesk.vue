@@ -27,6 +27,7 @@ function present(row) {
     editListPrice: inputValue(row.listPrice),
     editListPrice1: inputValue(row.listPrice1),
     editListPrice3: inputValue(row.listPrice3),
+    priceUnit: ({ METER: 'грн/м', SQUARE_METER: 'грн/м²', PIECE: 'грн/шт' })[row.unitType] || 'грн',
   }
 }
 
@@ -118,7 +119,7 @@ onMounted(() => load())
       <h3>{{ row.partNo }} · {{ row.description }}</h3>
       <div class="work-price-grid">
         <label v-for="field in fields" :key="field.key">
-          {{ field.label }} <span>{{ field.help }}</span>
+          {{ field.label }} <span>{{ row.priceUnit }}</span>
           <input v-model="row[field.input]" inputmode="decimal" :disabled="busy" :aria-label="`${field.label}, артикул ${row.partNo}`">
         </label>
       </div>
