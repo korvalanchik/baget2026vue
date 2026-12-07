@@ -4,6 +4,12 @@ import { buildEstimate, newArtwork, groups } from '../src/calculation/estimate.j
 import { workshopSpecification, componentRoles } from '../src/calculation/workshopDocument.js'
 import { restoreOrderDraft } from '../src/calculation/orderDraft.js'
 const artwork = () => Object.assign(newArtwork('art-1'), { widthMm: 400, heightMm: 600, framePartNo: 29340, productQuantity: 2 })
+
+test('new artwork defaults to one passepartout window', () => {
+  const a = newArtwork('art-default')
+  assert.equal(a.matWindowCount, '1')
+  assert.equal(a.ovalMatWindowCount, '0')
+})
 test('sheet counts and artwork geometry reach API without multiplying frame quantity', () => {
   const a = artwork()
   a.glass = [{partNo:12670,quantityPerProduct:2},{partNo:27510,quantityPerProduct:1}]
