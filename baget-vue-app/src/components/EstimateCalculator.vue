@@ -435,6 +435,15 @@ function changeMatPart(sheet) {
   );
   if (!selected) sheet.paspartuArticleId = null;
 }
+function syncEqualMargins(artwork) {
+  const value = artwork.margins.leftMm;
+  artwork.margins.rightMm = value;
+  artwork.margins.topMm = value;
+  artwork.margins.bottomMm = value;
+}
+function toggleEqualMargins(artwork) {
+  if (artwork.sameMargins) syncEqualMargins(artwork);
+}
 function addSheet(artwork, group) {
   const choice = group.parts.find(
     ([id]) => !artwork[group.key].some((s) => Number(s.partNo) === id),
@@ -826,8 +835,29 @@ onBeforeUnmount(() => {
               Для шару з найменшим отвором. Поля додаються до розміру роботи
               один раз.
             </p></details>
+            <label class="estimate-check equal-margins-toggle">
+              <input
+                v-model="a.sameMargins"
+                type="checkbox"
+                @change="toggleEqualMargins(a)"
+              />
+              Усі поля паспарту однакові
+            </label>
             <div class="estimate-grid">
-              <label v-for="[key, label] in marginFields" :key="key"
+              <label v-if="a.sameMargins"
+                >Усі сторони
+                <input
+                  v-model="a.margins.leftMm"
+                  class="compact-measure"
+                  required
+                  type="number"
+                  min="0"
+                  max="100000"
+                  step="0.001"
+                  @input="syncEqualMargins(a)"
+                />
+              </label>
+              <label v-else v-for="[key, label] in marginFields" :key="key"
                 >{{ label
                 }}<input
                   v-model="a.margins[key]"
@@ -1197,6 +1227,7 @@ onBeforeUnmount(() => {
 .estimate-grid:has(.compact-count) { grid-template-columns: repeat(2, minmax(0, 120px)); }
 .estimate-muted { font-size: 12px; color: #607168; margin: 8px 0; }
 .estimate-page .estimate-check { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; }
+.equal-margins-toggle { margin: 8px 0 10px; }
 .estimate-page input[type=checkbox] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; accent-color: #254d3a; }
 .field-help { margin-top: 8px; font-size: 12px; color: #607168; }
 .field-help summary { cursor: pointer; padding: 5px 0; width: fit-content; }
