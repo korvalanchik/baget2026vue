@@ -347,8 +347,7 @@ const marginFields = [
 const roles = {
   FRAME: "Рама",
   CUSTOMER_FRAME_MANUFACTURE: "Виготовлення рами з матеріалу замовника",
-  GLASS: "Скло",
-  MIRROR: "Дзеркало",
+  GLASS: "Скло",  MIRROR: "Дзеркало",
   MAT: "Паспарту",
   BACKING: "Задник",
   HANGER: "Підвіс",
@@ -697,8 +696,7 @@ onBeforeUnmount(() => {
                 v-model="a.heightMm"
                 required
                 type="number"
-                min="0.001"
-                max="100000"
+                min="0.001"                max="100000"
                 step="0.001"
             /></label>
             <label
@@ -718,11 +716,8 @@ onBeforeUnmount(() => {
               :disabled="catalogBusy"
               :input-id="`${a.id}-frame`"
             />
-            <label v-if="a.withFrame" class="estimate-frame-source"
-              >Джерело багету<select v-model="a.frameSource">
-                <option value="STOCK">Матеріал майстерні</option>
-                <option value="CUSTOMER">Матеріал замовника</option>
-              </select>
+            <label v-if="a.withFrame" class="estimate-check estimate-frame-source"
+              ><input v-model="a.frameSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
             </label>
           </div>
           <p v-if="a.withFrame && a.frameSource === 'CUSTOMER'" class="estimate-muted">
@@ -789,11 +784,8 @@ onBeforeUnmount(() => {
                     </option>
                   </select>
                 </label>
-                <label v-if="group.key === 'mats'"
-                  >Джерело паспарту<select v-model="sheet.materialSource">
-                    <option value="STOCK">Майстерня</option>
-                    <option value="CUSTOMER">Замовника</option>
-                  </select>
+                <label v-if="group.key === 'mats'" class="estimate-check"
+                  ><input v-model="sheet.materialSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
                 </label>
                 <label
                   >Шарів<input
@@ -894,11 +886,8 @@ onBeforeUnmount(() => {
                   </option>
                 </select></label
               >
-              <label v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME'"
-                >Джерело підрамника<select v-model="a.underframeSource">
-                  <option value="STOCK">Матеріал майстерні</option>
-                  <option value="CUSTOMER">Матеріал замовника</option>
-                </select>
+              <label v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME'" class="estimate-check"
+                ><input v-model="a.underframeSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
               </label>
               <p v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME' && a.underframeSource === 'CUSTOMER'" class="estimate-muted">
                 Підрамник надає клієнт. Нараховується лише робота з натяжки, без вартості підрамника та перемичок.
@@ -915,12 +904,9 @@ onBeforeUnmount(() => {
                   </template>
                 </select></label
               >
-              <label v-if="a.artworkType !== 'NONE' && a.artworkType !== 'EMBROIDERY' && a.artworkType !== 'MIRROR'"
-                >Матеріал<select v-model="a.canvasSource">
-                  <option value="CUSTOMER">Виріб клієнта</option>
-                  <option value="STOCK">Полотно майстерні</option>
-                </select></label
-              >
+              <label v-if="a.artworkType !== 'NONE' && a.artworkType !== 'EMBROIDERY' && a.artworkType !== 'MIRROR'" class="estimate-check"
+                ><input v-model="a.canvasSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
+              </label>
               <p v-if="a.artworkType === 'MIRROR'" class="estimate-muted">
                 Дзеркало може бути матеріалом клієнта. Скло або дзеркало зі списку не додається автоматично;
                 термосклейка нараховується лише після її вибору.
@@ -1047,8 +1033,7 @@ onBeforeUnmount(() => {
         Є незбережені зміни. Нижче — стан останнього збереження.
       </p>
       <p v-if="[5, 10].includes(savedOrder.statusOrder)">Виконання припинено. Резерв звільнено.</p>
-      <p v-else-if="savedOrder.statusOrder !== 1">Замовлення передане до майстерні. Редагування менеджером закрите.</p>
-      <template
+      <p v-else-if="savedOrder.statusOrder !== 1">Замовлення передане до майстерні. Редагування менеджером закрите.</p>      <template
         v-for="(product, index) in savedOrder.products"
         :key="product.id"
       >
