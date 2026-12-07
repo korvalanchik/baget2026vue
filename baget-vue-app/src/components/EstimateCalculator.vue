@@ -718,11 +718,8 @@ onBeforeUnmount(() => {
               :disabled="catalogBusy"
               :input-id="`${a.id}-frame`"
             />
-            <label v-if="a.withFrame" class="estimate-frame-source"
-              >Джерело багету<select v-model="a.frameSource">
-                <option value="STOCK">Матеріал майстерні</option>
-                <option value="CUSTOMER">Матеріал замовника</option>
-              </select>
+            <label v-if="a.withFrame" class="estimate-check estimate-frame-source"
+              ><input v-model="a.frameSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
             </label>
           </div>
           <p v-if="a.withFrame && a.frameSource === 'CUSTOMER'" class="estimate-muted">
@@ -789,11 +786,8 @@ onBeforeUnmount(() => {
                     </option>
                   </select>
                 </label>
-                <label v-if="group.key === 'mats'"
-                  >Джерело паспарту<select v-model="sheet.materialSource">
-                    <option value="STOCK">Майстерня</option>
-                    <option value="CUSTOMER">Замовника</option>
-                  </select>
+                <label v-if="group.key === 'mats'" class="estimate-check"
+                  ><input v-model="sheet.materialSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
                 </label>
                 <label
                   >Шарів<input
@@ -894,11 +888,8 @@ onBeforeUnmount(() => {
                   </option>
                 </select></label
               >
-              <label v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME'"
-                >Джерело підрамника<select v-model="a.underframeSource">
-                  <option value="STOCK">Матеріал майстерні</option>
-                  <option value="CUSTOMER">Матеріал замовника</option>
-                </select>
+              <label v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME'" class="estimate-check"
+                ><input v-model="a.underframeSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
               </label>
               <p v-if="a.underframePartNo && a.mountingType === 'UNDERFRAME' && a.underframeSource === 'CUSTOMER'" class="estimate-muted">
                 Підрамник надає клієнт. Нараховується лише робота з натяжки, без вартості підрамника та перемичок.
@@ -915,12 +906,9 @@ onBeforeUnmount(() => {
                   </template>
                 </select></label
               >
-              <label v-if="a.artworkType !== 'NONE' && a.artworkType !== 'EMBROIDERY' && a.artworkType !== 'MIRROR'"
-                >Матеріал<select v-model="a.canvasSource">
-                  <option value="CUSTOMER">Виріб клієнта</option>
-                  <option value="STOCK">Полотно майстерні</option>
-                </select></label
-              >
+              <label v-if="a.artworkType !== 'NONE' && a.artworkType !== 'EMBROIDERY' && a.artworkType !== 'MIRROR'" class="estimate-check"
+                ><input v-model="a.canvasSource" type="checkbox" true-value="CUSTOMER" false-value="STOCK" /> Матеріал замовника
+              </label>
               <p v-if="a.artworkType === 'MIRROR'" class="estimate-muted">
                 Дзеркало може бути матеріалом клієнта. Скло або дзеркало зі списку не додається автоматично;
                 термосклейка нараховується лише після її вибору.
