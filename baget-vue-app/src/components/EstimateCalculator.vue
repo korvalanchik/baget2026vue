@@ -347,7 +347,8 @@ const marginFields = [
 const roles = {
   FRAME: "Рама",
   CUSTOMER_FRAME_MANUFACTURE: "Виготовлення рами з матеріалу замовника",
-  GLASS: "Скло",  MIRROR: "Дзеркало",
+  GLASS: "Скло",
+  MIRROR: "Дзеркало",
   MAT: "Паспарту",
   BACKING: "Задник",
   HANGER: "Підвіс",
@@ -696,7 +697,8 @@ onBeforeUnmount(() => {
                 v-model="a.heightMm"
                 required
                 type="number"
-                min="0.001"                max="100000"
+                min="0.001"
+                max="100000"
                 step="0.001"
             /></label>
             <label
@@ -1033,7 +1035,8 @@ onBeforeUnmount(() => {
         Є незбережені зміни. Нижче — стан останнього збереження.
       </p>
       <p v-if="[5, 10].includes(savedOrder.statusOrder)">Виконання припинено. Резерв звільнено.</p>
-      <p v-else-if="savedOrder.statusOrder !== 1">Замовлення передане до майстерні. Редагування менеджером закрите.</p>      <template
+      <p v-else-if="savedOrder.statusOrder !== 1">Замовлення передане до майстерні. Редагування менеджером закрите.</p>
+      <template
         v-for="(product, index) in savedOrder.products"
         :key="product.id"
       >
