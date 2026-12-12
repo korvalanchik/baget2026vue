@@ -250,7 +250,7 @@ onMounted(async () => {
        <p v-if="detail.orders.length > 200" class="muted">Показано останні 200 позицій та готові замовлення з діями отримання.</p>
        <p v-if="!orders.length" class="empty">Невиданих замовлень немає. Завершені видачі — у вкладці «Історія».</p>
        <article v-for="o in orders" :key="o.orderNo" class="order-row" :class="{ 'order-open': issueOrder === o.orderNo }">
-        <header class="order-heading"><strong>Замовлення № {{ o.orderNo }}</strong><OrderHistory :session="session" :order-no="o.orderNo" /><span v-if="o.partial" class="badge">Частково готове</span></header>
+        <header><strong>Замовлення № {{ o.orderNo }}</strong><span v-if="o.partial" class="badge">Частково готове</span></header>
         <p v-if="o.commerceMode === 'RESELLER'" class="muted">Розрахунки через {{ o.partnerName || 'фірму-посередника' }} · довідковий облік оплати клієнта</p>
         <p v-if="!o.products.length" class="muted">{{ o.pickupOnly && !o.legacy ? 'Склад виробів — у формі видачі нижче.' : `Старе замовлення: ${orderStates[o.status] || 'готовність і місце видачі потрібно уточнити'}.` }}</p>
         <div v-for="p in o.products" :key="p.productId" class="product-row"><span>{{ p.productName }}</span><span>{{ productionStates[p.state] || p.state }}</span><span class="muted">{{ locations[p.location] || p.location }}<strong v-if="p.pending"> → {{ locations[p.pending] || p.pending }} (очікує передачі)</strong></span></div>
@@ -262,10 +262,11 @@ onMounted(async () => {
           {{ request.status === 'COMPLETED' ? 'Врегульовано' : 'Очікує врегулювання' }}
          </p>
         </div>
+        <OrderHistory :session="session" :order-no="o.orderNo" />
         <div class="order-actions">
          <button v-if="canInitiateClientStop && o.products.some(p => !['COMPLETED','STOPPED'].includes(p.state))" type="button" class="danger" :disabled="saving" @click="initiateClientRefusal(o)">Ініціювати відмову клієнта</button>
          <button v-if="!stopRequestsByOrder[o.orderNo]" type="button" :disabled="saving" @click="refreshStopRequest(o.orderNo)">Перевірити припинення</button>
-         <button v-if="financeAllowed && issueOrder !== o.orderNo && (o.products.length || (o.pickupOnly && !o.legacy))" class="primary" :disabled="saving || issueLocked" :aria-expanded="issueOrder === o.orderNo" :aria-controls="`issue-order-${o.orderNo}`" @click="toggleIssue(o.orderNo, $event)">{{ issueOrder === o.orderNo ? 'Згорнути видачу / оплату' : 'Видача / оплата' }}</button>
+         <button v-if="financeAllowed && (o.products.length || (o.pickupOnly && !o.legacy))" class="primary" :disabled="saving || issueLocked" :aria-expanded="issueOrder === o.orderNo" :aria-controls="`issue-order-${o.orderNo}`" @click="toggleIssue(o.orderNo, $event)">{{ issueOrder === o.orderNo ? 'Згорнути видачу / оплату' : 'Видача / оплата' }}</button>
         </div>
         <div v-if="issueOrder === o.orderNo" :id="`issue-order-${o.orderNo}`" class="inline-issue">
          <CrmIssuePanel :show-history="false" :key="`${selected.customerId}-${selected.branchNo}-${o.orderNo}`" :session="session" :customer="selected" :order-no="Number(o.orderNo)" @busy="saving = $event" @locked="issueLocked = $event" @issued="issued" @close="closeIssue" />

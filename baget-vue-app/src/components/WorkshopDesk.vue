@@ -141,8 +141,9 @@ onMounted(async () => { await refresh(); if (props.initialOrderNo) await open({ 
     </div>
     <dialog ref="dialog" class="workshop-dialog" aria-labelledby="workshop-title" @cancel.prevent="close()">
       <form v-if="selected && draft" @submit.prevent="save">
-        <header><div><p>Картка виробництва</p><h2 id="workshop-title">Замовлення № {{ selected.orderNo }} <OrderHistory :session="session" :order-no="selected.orderNo" /></h2></div><button type="button" class="icon-button" aria-label="Закрити" :disabled="saving" @click="close()">×</button></header>
+        <header><div><p>Картка виробництва</p><h2 id="workshop-title">Замовлення № {{ selected.orderNo }}</h2></div><button type="button" class="icon-button" aria-label="Закрити" :disabled="saving" @click="close()">×</button></header>
         <div class="workshop-details"><span>Філія<strong>{{ selected.branchName || '—' }}</strong></span><span>Клієнт<strong>{{ selected.company || '—' }}</strong></span><span>Прийнято<strong>{{ formatDate(selected.saleDate) }}</strong></span><span>Термін<strong>{{ formatDate(selected.shipDate) }}</strong></span></div>
+        <OrderHistory :session="session" :order-no="selected.orderNo" />
         <ProductWorkshopCard v-if="selected.calculationRevision" :session="session" :order-no="Number(selected.orderNo)" :order-header="selected" @dirty="productionDirty = $event" @busy="saving = $event" @changed="productionChanged" />
         <template v-else>
         <fieldset :disabled="saving || !editable"><legend>Статус виробництва</legend><div class="workshop-statuses"><label v-for="status in [{ id: 1, name: 'Треба зробити' }, { id: 2, name: 'В роботі' }, { id: 3, name: 'Зроблено' }, ...(Number(selected.statusOrder) === 6 ? [{ id: 6, name: 'Пораховано' }] : [])]" :key="status.id"><input v-model="draft.statusOrder" type="radio" :value="status.id">{{ status.name }}</label></div></fieldset>
