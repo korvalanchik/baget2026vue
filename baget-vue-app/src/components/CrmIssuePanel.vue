@@ -80,7 +80,7 @@ onMounted(load)
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="busy" role="status">Перевірка / збереження…</p>
   <div v-if="pending" class="confirmation"><p>Результат попередньої видачі ще не підтверджено. Повторіть той самий запит — повторного списання чи видачі не буде.</p><p>Вироби: {{ pending.products.map(p => p.productId).join(', ') }}</p><button :disabled="blocked" @click="issue">Перевірити результат видачі</button></div>
   <button :disabled="blocked" @click="load">Оновити готовність і оплату</button>
-  <details v-if="data && !pending && !confirm" @toggle="scanExpanded = $event.target.open"><summary>Додати виріб цього замовлення за QR</summary><ProductQrScanner v-if="scanExpanded" :disabled="blocked" @scan="scan" /></details>
+  <details v-if="data && !pending && !confirm" @toggle="scanExpanded = $event.target.open"><summary>Знайти виріб за QR-кодом</summary><ProductQrScanner v-if="scanExpanded" :disabled="blocked" @scan="scan" /></details>
   <template v-if="data">
    <p v-if="!data.products.length">Для цього замовлення немає виробів нового формату. Автоматична видача старого замовлення тут недоступна.</p>
    <fieldset :disabled="blocked || !!pending || confirm"><legend>Що забирає клієнт</legend>
