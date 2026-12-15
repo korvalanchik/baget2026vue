@@ -9,6 +9,8 @@ import { normalizeInvoicePaymentPayload } from '../calculation/billing.js'
 const props = defineProps({ session: { type: Object, required: true }, customerId: { type: Number, default: null }, branchNo: { type: Number, default: null }, orderNo: { type: Number, default: null }, invoiceId: { type: Number, default: null } })
 const emit = defineEmits(['paid', 'busy'])
 const context = ref(null), data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), opened = ref(false)
+const ledgerItems = ref([]), ledgerLoaded = ref(false), ledgerBusy = ref(false), ledgerHasMore = ref(false), ledgerPage = ref(0), ledgerDetailsOpen = ref(false)
+const LEDGER_PAGE_SIZE = 50
 const cashAccount = ref(null), cashAccountKind = ref(null), paymentInstrument = ref('')
 const invoice = ref(null), amount = ref('0'), allocation = ref('0'), note = ref(''), pending = ref(null)
 const money = value => new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(Number(value || 0))
@@ -18,6 +20,29 @@ const advanceInfoOpen = ref(false)
 let initialPaymentOpened = false
 const highlighted = computed(() => data.value?.invoices?.find(i => i.id === props.invoiceId))
 async function refresh() { data.value = await customerPayments(props.session.token, `/${context.value.customerId}?branch=${context.value.branchNo}`) }
+async function loadLedger(reset = false) {
+  if (!context.value || ledgerBusy.value || (!reset && ledgerLoaded.value && !ledgerHasMore.value)) return
+  ledgerBusy.value = true
+  try {
+    const page = reset ? 0 : ledgerPage.value + 1
+    const result = await customerPayments(
+      props.session.token,
+      `/${context.value.customerId}/ledger?branch=${context.value.branchNo}&page=${page}&size=${LEDGER_PAGE_SIZE}`,
+    )
+    ledgerItems.value = reset ? result.content : [...ledgerItems.value, ...result.content]
+    ledgerPage.value = result.number
+    ledgerHasMore.value = !result.last
+    ledgerLoaded.value = true
+  } catch (e) {
+    error.value = e.message
+  } finally { ledgerBusy.value = false }
+}
+async function onLedgerToggle(event) {
+  ledgerDetailsOpen.value = event.target.open
+  if (ledgerDetailsOpen.value && !ledgerLoaded.value && !ledgerBusy.value) {
+    try { await loadLedger(true) } catch (e) { error.value = e.message }
+  }
+}
 async function load() {
   if (busy.value) return
   busy.value = true; error.value = ''; emit('busy', true)
@@ -25,7 +50,11 @@ async function load() {
     context.value = props.orderNo ? await customerPayments(props.session.token, `/orders/${props.orderNo}/context`) : { customerId: props.customerId, branchNo: props.branchNo || props.session.branch.id }
     const saved = sessionStorage.getItem(key.value)
     pending.value = saved ? normalizeInvoicePaymentPayload(JSON.parse(saved)) : null
+    ledgerItems.value = []; ledgerLoaded.value = false; ledgerHasMore.value = false; ledgerPage.value = 0
     await refresh()
+    // The details element stays open when the finance card is refreshed.
+    // Reload its first page as well, otherwise the visible history becomes empty.
+    if (ledgerDetailsOpen.value) await loadLedger(true)
   } catch (e) { error.value = e.message } finally { busy.value = false; emit('busy', false) }
   if (!initialPaymentOpened && highlighted.value && !pending.value) { initialPaymentOpened = true; if (Number(highlighted.value.debt) > 0) open(highlighted.value, false) }
 }
@@ -53,6 +82,7 @@ async function save() {
     notice.value = 'Кошти проведено. Залишок авансу доступний для наступних оплат.'
     emit('paid')
     await refresh()
+    if (ledgerLoaded.value) await loadLedger(true)
   } catch (e) {
     error.value = e.message
     // Only a definitive application rejection allows editing a new request.
@@ -99,7 +129,13 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
       <p v-if="!data.invoices.length">Відкритих рахунків немає. Це не означає, що всі замовлення вже розраховано.</p>
 
       <details><summary>Умови відстрочки</summary><CustomerCreditPanel v-if="context" :session="session" :customer-id="Number(context.customerId)" :branch-no="Number(context.branchNo)" @changed="emit('paid')" /></details>
-      <details><summary>Історія руху коштів</summary><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Напрям</th><th>Сума</th><th>Операція</th><th>Примітка</th></tr></thead><tbody><tr v-for="(e, index) in data.ledger" :key="index"><td>{{ new Date(e.date).toLocaleString('uk-UA') }}</td><td>{{ e.direction === 'IN' ? 'Надходження' : 'Списання / нарахування' }}</td><td>{{ money(e.amount) }}</td><td>{{ e.sourceType }}</td><td>{{ e.comment }}</td></tr></tbody></table></div></details>
+      <details @toggle="onLedgerToggle"><summary>Історія руху коштів</summary>
+        <p v-if="ledgerBusy && !ledgerItems.length" role="status">Завантажуємо історію…</p>
+        <div v-if="ledgerItems.length" class="table-scroll"><table><thead><tr><th>Дата</th><th>Напрям</th><th>Сума</th><th>Операція</th><th>Примітка</th></tr></thead><tbody><tr v-for="(e, index) in ledgerItems" :key="index"><td>{{ new Date(e.date).toLocaleString('uk-UA') }}</td><td>{{ e.direction === 'IN' ? 'Надходження' : 'Списання / нарахування' }}</td><td>{{ money(e.amount) }}</td><td>{{ e.sourceType }}</td><td>{{ e.comment }}</td></tr></tbody></table></div>
+        <p v-if="ledgerLoaded && !ledgerItems.length">Історія руху коштів порожня.</p>
+        <button v-if="ledgerHasMore" type="button" :disabled="ledgerBusy" @click="loadLedger()"> {{ ledgerBusy ? 'Завантажуємо…' : 'Завантажити ще' }} </button>
+        <button v-if="ledgerLoaded && !ledgerHasMore && ledgerItems.length" type="button" :disabled="ledgerBusy" @click="loadLedger(true)">Оновити історію</button>
+      </details>
     </template>
   </section>
 </template>
