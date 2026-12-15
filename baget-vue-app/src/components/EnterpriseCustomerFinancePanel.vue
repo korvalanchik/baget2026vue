@@ -9,7 +9,7 @@ import { normalizeInvoicePaymentPayload } from '../calculation/billing.js'
 const props = defineProps({ session: { type: Object, required: true }, customerId: { type: Number, default: null }, branchNo: { type: Number, default: null }, orderNo: { type: Number, default: null }, invoiceId: { type: Number, default: null } })
 const emit = defineEmits(['paid', 'busy'])
 const context = ref(null), data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), opened = ref(false)
-const ledgerItems = ref([]), ledgerLoaded = ref(false), ledgerBusy = ref(false), ledgerHasMore = ref(false), ledgerPage = ref(0)
+const ledgerItems = ref([]), ledgerLoaded = ref(false), ledgerBusy = ref(false), ledgerHasMore = ref(false), ledgerPage = ref(0), ledgerDetailsOpen = ref(false)
 const LEDGER_PAGE_SIZE = 50
 const cashAccount = ref(null), cashAccountKind = ref(null), paymentInstrument = ref('')
 const invoice = ref(null), amount = ref('0'), allocation = ref('0'), note = ref(''), pending = ref(null)
@@ -38,7 +38,8 @@ async function loadLedger(reset = false) {
   } finally { ledgerBusy.value = false }
 }
 async function onLedgerToggle(event) {
-  if (event.target.open && !ledgerLoaded.value && !ledgerBusy.value) {
+  ledgerDetailsOpen.value = event.target.open
+  if (ledgerDetailsOpen.value && !ledgerLoaded.value && !ledgerBusy.value) {
     try { await loadLedger(true) } catch (e) { error.value = e.message }
   }
 }
@@ -51,6 +52,9 @@ async function load() {
     pending.value = saved ? normalizeInvoicePaymentPayload(JSON.parse(saved)) : null
     ledgerItems.value = []; ledgerLoaded.value = false; ledgerHasMore.value = false; ledgerPage.value = 0
     await refresh()
+    // The details element stays open when the finance card is refreshed.
+    // Reload its first page as well, otherwise the visible history becomes empty.
+    if (ledgerDetailsOpen.value) await loadLedger(true)
   } catch (e) { error.value = e.message } finally { busy.value = false; emit('busy', false) }
   if (!initialPaymentOpened && highlighted.value && !pending.value) { initialPaymentOpened = true; if (Number(highlighted.value.debt) > 0) open(highlighted.value, false) }
 }
