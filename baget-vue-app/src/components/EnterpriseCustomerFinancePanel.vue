@@ -33,6 +33,8 @@ async function loadLedger(reset = false) {
     ledgerPage.value = result.number
     ledgerHasMore.value = !result.last
     ledgerLoaded.value = true
+  } catch (e) {
+    error.value = e.message
   } finally { ledgerBusy.value = false }
 }
 async function onLedgerToggle(event) {
