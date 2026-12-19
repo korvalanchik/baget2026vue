@@ -116,9 +116,9 @@ onMounted(load)
    <fieldset :disabled="blocked || !!pending || confirm"><legend>Що забирає клієнт</legend>
     <div v-if="remainingProducts.length" class="bulk-actions">
      <div>
-      <strong>Готові до видачі: {{ issuableRemainingProducts.length }} із {{ remainingProducts.length }}</strong>
+      <strong>Доступно до видачі: {{ issuableRemainingProducts.length }} із {{ remainingProducts.length }}</strong>
       <p v-if="canSelectWholeOrder">Усі вироби, що залишилися, готові. Можна вибрати все замовлення одразу.</p>
-      <p v-else>Не всі вироби готові до видачі. Позначте окремо ті, які клієнт може забрати зараз.</p>
+      <p v-else>Не всі вироби доступні для видачі через стан виробництва або розрахунків. Виберіть доступні окремо.</p>
      </div>
      <button v-if="canSelectWholeOrder" type="button" :disabled="blocked" @click="selectWholeOrder">Вибрати все замовлення ({{ remainingProducts.length }})</button>
     </div>
