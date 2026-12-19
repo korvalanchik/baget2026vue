@@ -90,7 +90,7 @@ onMounted(load)
 </script>
 <template>
  <section class="issue-panel">
-  <header><div><h3>Оплата та видача · замовлення № {{ orderNo }}</h3><p>{{ customer.company }} · {{ customer.branchName }}<span v-if="customer.mobile || customer.phone"> · {{ customer.mobile || customer.phone }}</span></p></div><button type="button" :disabled="blocked || !!pending" @click="emit('close')">Закрити видачу</button></header>
+  <header><div><h3>Оплата та видача · замовлення № {{ orderNo }}</h3><p>{{ customer.company }} · {{ customer.branchName }}<span v-if="customer.mobile || customer.phone"> · {{ customer.mobile || customer.phone }}</span></p></div><button type="button" :disabled="blocked || !!pending" @click="emit('close')">Згорнути видачу / оплату</button></header>
   <OrderHistory v-if="showHistory" :session="session" :order-no="orderNo" />
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="busy" role="status">Перевірка / збереження…</p>
   <div v-if="pending" class="confirmation"><p>Результат попередньої видачі ще не підтверджено. Повторіть той самий запит — повторного списання чи видачі не буде.</p><p>Вироби: {{ pending.products.map(p => p.productId).join(', ') }}</p><button :disabled="blocked" @click="issue">Перевірити результат видачі</button></div>
