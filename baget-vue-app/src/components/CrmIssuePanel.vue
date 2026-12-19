@@ -16,7 +16,24 @@ const key = `baget.crm-issue.${props.session.nickname || props.session.username 
 const blocked = computed(() => busy.value || financeBusy.value)
 watch(() => blocked.value || !!pending.value || confirm.value, value => emit('locked', value), { immediate: true })
 const selected = computed(() => (data.value?.products || []).filter(p => chosen.value.includes(p.id)))
+const invoiceGroups = computed(() => {
+ const groups = new Map()
+ for (const product of data.value?.products || []) {
+  const invoiceId = product.payment?.invoiceId
+  const key = invoiceId != null ? `invoice:${invoiceId}` : `product:${product.id}`
+  if (!groups.has(key)) groups.set(key, { key, payment: product.payment || null, products: [] })
+  const group = groups.get(key)
+  group.products.push(product)
+  if (!group.payment && product.payment) group.payment = product.payment
+ }
+ return [...groups.values()].map(group => {
+  const first = group.products[0]
+  group.sharedLocation = group.products.length > 1 && group.products.every(p => p.location === first.location && p.pending === first.pending)
+  return group
+ })
+})
 const external = computed(() => selected.value.some(p => p.payment?.externalSettlement))
+const isFinanceOpen = payment => !!finance.value && finance.value.invoiceId === payment?.invoiceId && finance.value.customerId === payment?.customerId
 const money = n => Number(n || 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const canSave = computed(() => selected.value.length > 0 && (!external.value || checked.value))
 function setBusy(value) { busy.value = value; emit('busy', value || financeBusy.value) }
@@ -26,7 +43,6 @@ async function refresh() {
  data.value = await crm(props.session.token, path)
  chosen.value = chosen.value.filter(id => data.value.products.some(p => p.id === id && p.canIssue))
  checked.value = false; confirm.value = false
- if (!finance.value) finance.value = data.value.products.find(p => p.payment)?.payment || null
  if (!initialApplied && props.initialProductId) { initialApplied = true; focusProduct(props.initialProductId) }
 }
 function focusProduct(id) {
@@ -34,7 +50,6 @@ function focusProduct(id) {
  if (!p) { error.value = 'Виріб більше не входить до складу замовлення'; return }
  focused.value = id
  if (p.canIssue && !chosen.value.includes(id)) chosen.value.push(id)
- finance.value = p.payment || null
  confirm.value = false
 }
 async function scan(token) {
@@ -70,7 +85,7 @@ async function issue() {
   if ([400, 403, 404, 409, 422].includes(e.status)) { sessionStorage.removeItem(key); pending.value = null; confirm.value = false; await refresh().catch(() => {}) }
  } finally { setBusy(false) }
 }
-function openFinance(p) { finance.value = p.payment; confirm.value = false }
+function openFinance(payment) { finance.value = payment; confirm.value = false }
 onMounted(load)
 </script>
 <template>
@@ -84,9 +99,25 @@ onMounted(load)
   <template v-if="data">
    <p v-if="!data.products.length">Для цього замовлення немає виробів нового формату. Автоматична видача старого замовлення тут недоступна.</p>
    <fieldset :disabled="blocked || !!pending || confirm"><legend>Що забирає клієнт</legend>
-    <article v-for="p in data.products" :key="p.id" :class="['product', { focused: focused === p.id }]"><p v-if="focused === p.id" class="scan-mark">Виріб з QR-коду</p><p>Місце: {{ locations[p.location] || p.location }}<span v-if="p.pending"> → {{ locations[p.pending] || p.pending }} (передача не завершена)</span></p><label class="choice"><input v-model="chosen" type="checkbox" :value="p.id" :disabled="!p.canIssue"><strong>{{ p.productName }} · виріб № {{ p.id }}</strong></label><p v-if="p.widthMm && p.heightMm">{{ p.widthMm }} × {{ p.heightMm }} мм<span v-if="p.amount != null"> · вартість виробу {{ money(p.amount) }} грн</span></p><p v-if="p.blocked" class="muted">{{ p.blocked }}</p>
-     <template v-if="p.payment"><p>{{ p.payment.message }}</p><p v-if="p.payment.invoiceNo"><strong>Рахунок № {{ p.payment.invoiceNo }} · залишок до оплати {{ money(p.payment.debt) }} грн</strong></p><p v-if="p.payment.deferred">Дозволено відстрочку до {{ p.payment.dueDate }}.</p><button v-if="!finance || finance.invoiceId !== p.payment.invoiceId || finance.customerId !== p.payment.customerId" type="button" @click="openFinance(p)">{{ p.payment.externalSettlement ? 'Розрахунок із посередником' : 'Відкрити оплату цього рахунку' }}</button></template>
-    </article>
+    <section v-for="group in invoiceGroups" :key="group.key" class="invoice-group">
+     <div v-if="group.payment" class="invoice-summary">
+      <div class="invoice-summary-copy">
+       <strong v-if="group.payment.invoiceNo">Рахунок № {{ group.payment.invoiceNo }}</strong>
+       <p v-if="group.payment.message">{{ group.payment.message }}</p>
+       <p v-if="group.payment.invoiceNo"><strong>Залишок до оплати: {{ money(group.payment.debt) }} грн</strong></p>
+       <p v-if="group.payment.deferred">Дозволено відстрочку до {{ group.payment.dueDate }}.</p>
+      </div>
+      <button type="button" :disabled="blocked" @click="openFinance(group.payment)">{{ isFinanceOpen(group.payment) ? 'Фінанси відкриті' : (group.payment.externalSettlement ? 'Розрахунок із посередником' : 'Оплата / фінансовий стан') }}</button>
+     </div>
+     <p v-if="group.sharedLocation" class="group-location">Місце: {{ locations[group.products[0].location] || group.products[0].location }}<span v-if="group.products[0].pending"> → {{ locations[group.products[0].pending] || group.products[0].pending }} (передача не завершена)</span></p>
+     <article v-for="p in group.products" :key="p.id" :class="['product', { focused: focused === p.id }]">
+      <p v-if="focused === p.id" class="scan-mark">Виріб з QR-коду</p>
+      <p v-if="!group.sharedLocation">Місце: {{ locations[p.location] || p.location }}<span v-if="p.pending"> → {{ locations[p.pending] || p.pending }} (передача не завершена)</span></p>
+      <label class="choice"><input v-model="chosen" type="checkbox" :value="p.id" :disabled="!p.canIssue"><strong>{{ p.productName }} · виріб № {{ p.id }}</strong></label>
+      <p v-if="p.widthMm && p.heightMm">{{ p.widthMm }} × {{ p.heightMm }} мм<span v-if="p.amount != null"> · вартість виробу {{ money(p.amount) }} грн</span></p>
+      <p v-if="p.blocked" class="muted">{{ p.blocked }}</p>
+     </article>
+    </section>
     <label v-if="external" class="choice"><input v-model="checked" type="checkbox"> Я перевірив розрахунок клієнта з посередником і підтверджую видачу</label>
     <label class="note">Примітка до видачі<input v-model="note" maxlength="1000" placeholder="Необов’язково"></label>
    </fieldset>
@@ -98,6 +129,6 @@ onMounted(load)
  </section>
 </template>
 <style scoped>
-.issue-panel{padding:16px;border:1px solid #88afb2;border-radius:10px;background:#f8fcfc;margin-bottom:18px}header{display:flex;justify-content:space-between;gap:10px;align-items:start}h3{margin:0}p{font-size:13px;line-height:1.5}.focused{background:#e9f5f5;border-left:3px solid #185c63;padding-left:9px!important}.scan-mark{font-weight:700;color:#185c63}summary{cursor:pointer;min-height:44px;align-content:center}.product{padding:12px 0;border-bottom:1px solid #dce4e9}.choice{display:flex;gap:9px;align-items:start;font-size:13px;margin:8px 0}.choice input{width:18px;height:18px;flex-shrink:0}.note{display:grid;gap:5px;font-size:13px;margin-top:12px}fieldset{border:0;padding:0;min-width:0;margin-top:12px}legend{font-weight:600;font-size:14px}button,input{font:inherit;padding:9px;border:1px solid #bdccd4;border-radius:7px;max-width:100%;box-sizing:border-box}button{min-height:44px;font-size:13px;margin:3px;cursor:pointer}button:disabled{opacity:.5}.primary{background:#185c63;color:white}.muted{color:#62717d}.confirmation{padding:14px;margin-top:12px;background:#fff4d8;border-radius:8px}[role=alert]{color:#a22}[role=status]{color:#276039}@media(max-width:600px){header{flex-wrap:wrap}.issue-panel{padding:10px}input{font-size:16px}}
+.issue-panel{padding:16px;border:1px solid #88afb2;border-radius:10px;background:#f8fcfc;margin-bottom:18px}header{display:flex;justify-content:space-between;gap:10px;align-items:start}h3{margin:0}p{font-size:13px;line-height:1.5}.focused{background:#e9f5f5;border-left:3px solid #185c63;padding-left:9px!important}.scan-mark{font-weight:700;color:#185c63}summary{cursor:pointer;min-height:44px;align-content:center}.invoice-group{padding:10px 0;border-bottom:1px solid #dce4e9}.invoice-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;background:#edf5f5;border-radius:8px}.invoice-summary-copy{min-width:0}.invoice-summary p{margin:4px 0}.invoice-summary button{flex:0 0 auto}.group-location{font-size:12px;font-weight:600;margin:8px 2px}.product{padding:12px 0;border-bottom:1px solid #eef1f3}.choice{display:flex;gap:9px;align-items:start;font-size:13px;margin:8px 0}.choice input{width:18px;height:18px;flex-shrink:0}.note{display:grid;gap:5px;font-size:13px;margin-top:12px}fieldset{border:0;padding:0;min-width:0;margin-top:12px}legend{font-weight:600;font-size:14px}button,input{font:inherit;padding:9px;border:1px solid #bdccd4;border-radius:7px;max-width:100%;box-sizing:border-box}button{min-height:44px;font-size:13px;margin:3px;cursor:pointer}button:disabled{opacity:.5}.primary{background:#185c63;color:white}.muted{color:#62717d}.confirmation{padding:14px;margin-top:12px;background:#fff4d8;border-radius:8px}[role=alert]{color:#a22}[role=status]{color:#276039}@media(max-width:600px){header{flex-wrap:wrap}.issue-panel{padding:10px}input{font-size:16px}.invoice-summary{display:block}.invoice-summary button{width:100%;margin:6px 0 0}}
 .issue-panel,.finance,.product{min-width:0;overflow-wrap:anywhere}.finance{margin:12px 0}.primary{width:100%;margin:12px 0}button{white-space:normal}@media(max-width:600px){button{width:100%;margin:5px 0}header{display:block}.choice strong{overflow-wrap:anywhere}}
 </style>
