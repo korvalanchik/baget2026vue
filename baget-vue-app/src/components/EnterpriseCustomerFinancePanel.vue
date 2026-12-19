@@ -47,7 +47,8 @@ async function load() {
   if (busy.value) return
   busy.value = true; error.value = ''; emit('busy', true)
   try {
-    context.value = props.orderNo ? await customerPayments(props.session.token, `/orders/${props.orderNo}/context`) : { customerId: props.customerId, branchNo: props.branchNo || props.session.branch.id }
+    // CRM issue context already provides the customer and branch. Reuse it instead of fetching order context again.
+    context.value = { customerId: props.customerId, branchNo: props.branchNo || props.session.branch.id }
     const saved = sessionStorage.getItem(key.value)
     pending.value = saved ? normalizeInvoicePaymentPayload(JSON.parse(saved)) : null
     ledgerItems.value = []; ledgerLoaded.value = false; ledgerHasMore.value = false; ledgerPage.value = 0
