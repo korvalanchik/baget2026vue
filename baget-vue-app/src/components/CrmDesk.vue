@@ -265,7 +265,7 @@ onMounted(async () => {
         <div class="order-actions">
          <button v-if="canInitiateClientStop && o.products.some(p => !['COMPLETED','STOPPED'].includes(p.state))" type="button" class="danger" :disabled="saving" @click="initiateClientRefusal(o)">Ініціювати відмову клієнта</button>
          <button v-if="!stopRequestsByOrder[o.orderNo]" type="button" :disabled="saving" @click="refreshStopRequest(o.orderNo)">Перевірити припинення</button>
-         <button v-if="financeAllowed && (o.products.length || (o.pickupOnly && !o.legacy))" class="primary" :disabled="saving || issueLocked" :aria-expanded="issueOrder === o.orderNo" :aria-controls="`issue-order-${o.orderNo}`" @click="toggleIssue(o.orderNo, $event)">{{ issueOrder === o.orderNo ? 'Згорнути видачу / оплату' : 'Видача / оплата' }}</button>
+         <button v-if="financeAllowed && issueOrder !== o.orderNo && (o.products.length || (o.pickupOnly && !o.legacy))" class="primary" :disabled="saving || issueLocked" :aria-expanded="false" :aria-controls="`issue-order-${o.orderNo}`" @click="toggleIssue(o.orderNo, $event)">Видача / оплата</button>
         </div>
         <div v-if="issueOrder === o.orderNo" :id="`issue-order-${o.orderNo}`" class="inline-issue">
          <CrmIssuePanel :show-history="false" :key="`${selected.customerId}-${selected.branchNo}-${o.orderNo}`" :session="session" :customer="selected" :order-no="Number(o.orderNo)" @busy="saving = $event" @locked="issueLocked = $event" @issued="issued" @close="closeIssue" />
