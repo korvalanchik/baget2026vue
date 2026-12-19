@@ -33,7 +33,7 @@ const invoiceGroups = computed(() => {
  })
 })
 const external = computed(() => selected.value.some(p => p.payment?.externalSettlement))
-const isFinanceOpen = payment => !!finance.value && finance.value.invoiceId === payment?.invoiceId && finance.value.customerId === payment?.customerId
+const isFinanceOpen = payment => !!finance.value && (finance.value === payment || (payment?.invoiceId != null && finance.value.invoiceId === payment.invoiceId && finance.value.customerId === payment.customerId))
 const money = n => Number(n || 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const canSave = computed(() => selected.value.length > 0 && (!external.value || checked.value))
 function setBusy(value) { busy.value = value; emit('busy', value || financeBusy.value) }
