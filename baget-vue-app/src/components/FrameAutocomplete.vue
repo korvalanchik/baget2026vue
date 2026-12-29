@@ -22,6 +22,7 @@ const selected = computed(() =>
   props.profiles.find((profile) => String(profile.partNo) === String(props.modelValue)),
 );
 const formattedPrice = (value) => {
+  if (value == null || value === "") return "—";
   const price = Number(value);
   return Number.isFinite(price)
     ? new Intl.NumberFormat("uk-UA", {
@@ -75,9 +76,13 @@ function keydown(event) {
     return;
   }
   if (event.key === "Enter") {
-    if (open.value && active.value >= 0 && matches.value[active.value]) {
-      event.preventDefault();
-      choose(matches.value[active.value]);
+    if (open.value && matches.value.length) {
+      const selectedProfile =
+        matches.value[active.value >= 0 ? active.value : 0];
+      if (active.value >= 0 || matches.value.length === 1) {
+        event.preventDefault();
+        choose(selectedProfile);
+      }
     }
     return;
   }
