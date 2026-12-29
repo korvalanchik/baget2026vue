@@ -244,6 +244,11 @@ async function findCustomers(query = customerSearchQuery.value, generation = cus
 }
 function handleCustomerSearchKeydown(event) {
   if (event.key === "Escape") {
+    clearTimeout(customerSearchTimer);
+    customerSearchGeneration++;
+    customerSearchController?.abort();
+    customerSearchController = null;
+    searchingCustomers.value = false;
     customerMatches.value = [];
     activeCustomerMatch.value = -1;
     return;
