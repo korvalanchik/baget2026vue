@@ -90,6 +90,7 @@ async function search(value) {
   if (generation === searchGeneration) activeIndex.value = 0
 }
 watch(query, value => {
+  searchGeneration++
   clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => { void search(value) }, 250)
 })
@@ -151,7 +152,7 @@ onBeforeUnmount(() => {
             <p v-if="searching" class="palette-hint" role="status">Шукаємо замовлення та клієнтів…</p>
             <p v-if="orderError" class="palette-error" role="alert">Замовлення: {{ orderError }}</p>
             <p v-if="customerError" class="palette-error" role="alert">Клієнти: {{ customerError }}</p>
-            <p v-if="!searching && !items.length && !orderError && !customerError" class="palette-hint">Нічого не знайдено.</p>
+            <p v-if="!searching && !orders.length && !customers.length && !orderError && !customerError" class="palette-hint">Нічого не знайдено.</p>
           </template>
 
           <div v-if="orders.length" class="result-group">
