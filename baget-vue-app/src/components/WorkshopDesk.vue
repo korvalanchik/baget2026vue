@@ -1,7 +1,7 @@
 <script setup>
 import OrderHistoryLookup from './OrderHistoryLookup.vue'
 import OrderHistory from './OrderHistory.vue'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import ProductWorkshopCard from './ProductWorkshopCard.vue'
 import { loadWorkshopOrders, loadWorkshopOrder, saveWorkshopOrder, workshopColumns, millimeters, urgency } from '../services/workshop.js'
 
@@ -105,6 +105,23 @@ function productionChanged(data) {
   selected.value.statusOrder = data.status
   orders.value = orders.value.map(o => String(o.orderNo) === String(data.orderNo) ? { ...o, statusOrder: data.status } : o)
 }
+let pendingInitialOrderNo = null
+watch(() => props.initialOrderNo, value => { if (value) pendingInitialOrderNo = value })
+onActivated(async () => {
+  if (pendingInitialOrderNo) {
+    const orderNo = pendingInitialOrderNo
+    pendingInitialOrderNo = null
+    if (dirty.value && selected.value && String(selected.value.orderNo) !== String(orderNo)) {
+      error.value = 'Є незбережені зміни у відкритому замовленні. Збережіть їх або закрийте картку перед переходом до іншого замовлення.'
+      return
+    }
+    if (dialog.value?.open) dialog.value.close()
+    await open({ orderNo })
+  } else if (selected.value && dialog.value && !dialog.value.open) {
+    dialog.value.showModal()
+  }
+})
+onDeactivated(() => { if (dialog.value?.open) dialog.value.close() })
 onMounted(async () => { await refresh(); if (props.initialOrderNo) await open({ orderNo: props.initialOrderNo }) })
 </script>
 
