@@ -562,12 +562,12 @@ watch(
     loadPaspartuCatalog();
   },
 );
-async function loadCatalog() {
+async function loadCatalog(forceRefresh = false) {
   const token = props.session.token;
   catalogBusy.value = true;
   catalogError.value = "";
   try {
-    const catalog = await loadOrderCatalog(token, true);
+    const catalog = await loadOrderCatalog(token, true, { forceRefresh });
     if (token === props.session.token)
       profiles.value = catalog.profileParts || [];
   } catch (e) {
@@ -576,14 +576,14 @@ async function loadCatalog() {
     if (token === props.session.token) catalogBusy.value = false;
   }
 }
-async function loadPaspartuCatalog() {
+async function loadPaspartuCatalog(forceRefresh = false) {
   const token = props.session.token;
   paspartuCatalogBusy.value = true;
   paspartuCatalogError.value = "";
   try {
     const [ordinary, metallic] = await Promise.all([
-      paspartuArticles(token, 5160),
-      paspartuArticles(token, 28010),
+      paspartuArticles(token, 5160, { forceRefresh }),
+      paspartuArticles(token, 28010, { forceRefresh }),
     ]);
     if (token === props.session.token) {
       paspartuCatalog.value = { 5160: ordinary, 28010: metallic };
@@ -593,6 +593,9 @@ async function loadPaspartuCatalog() {
   } finally {
     if (token === props.session.token) paspartuCatalogBusy.value = false;
   }
+}
+async function refreshCatalogs() {
+  await Promise.all([loadCatalog(true), loadPaspartuCatalog(true)]);
 }
 function articleOptions(partNo) {
   return paspartuCatalog.value[Number(partNo)] || [];
@@ -728,14 +731,25 @@ onBeforeUnmount(() => {
     <p class="estimate-note">
       Попередній розрахунок. Замовлення та резерв створюються після збереження.
     </p>
-    <p v-if="catalogBusy" role="status">Завантажуємо каталог багетів…</p>
+    <div class="catalog-toolbar">
+      <p v-if="catalogBusy || paspartuCatalogBusy" role="status">
+        Оновлюємо каталоги…
+      </p>
+      <button
+        type="button"
+        :disabled="catalogBusy || paspartuCatalogBusy"
+        @click="refreshCatalogs"
+      >
+        Оновити каталоги
+      </button>
+    </div>
     <p v-if="paspartuCatalogError" role="alert" class="form-message">
       {{ paspartuCatalogError }}
-      <button type="button" @click="loadPaspartuCatalog">Повторити завантаження артикулів</button>
+      <button type="button" @click="loadPaspartuCatalog(true)">Повторити завантаження артикулів</button>
     </p>
     <p v-if="catalogError" role="alert" class="form-message">
       {{ catalogError }}
-      <button type="button" @click="loadCatalog">Повторити</button>
+      <button type="button" @click="loadCatalog(true)">Повторити</button>
     </p>
     <div class="estimate-actions open-order">
       <label
