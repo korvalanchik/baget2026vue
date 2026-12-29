@@ -3,7 +3,7 @@ import CashAccountPicker from './CashAccountPicker.vue'
 import PartnerReceivables from './PartnerReceivables.vue'
 import PartnerReconciliation from './PartnerReconciliation.vue'
 import { newRequestKey } from '../services/requestKey.js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { paymentAmounts, normalizeInvoicePaymentPayload } from '../calculation/billing.js'
 import { productInvoices, productInvoicePdf } from '../services/productInvoices.js'
 import { customerPayments } from '../services/customerPayments.js'
@@ -123,6 +123,9 @@ function payment() { return run(async () => {
   }
 }) }
 function pdf() { return run(() => productInvoicePdf(props.session.token, detail.value.id, { filename: `Invoice-${detail.value.invoiceNo}-${pdfFormat.value}.pdf`, format: pdfFormat.value })) }
+watch(() => props.initialTab, value => {
+ if (['ready', 'invoices', 'receivables', 'reconciliation'].includes(value) && value !== tab.value) changeTab(value)
+})
 onMounted(() => run(async () => { options.value = await productInvoices(props.session.token, '/options'); if (options.value.branches.length === 1) branch.value = options.value.branches[0].id; await load() }))
 </script>
 <template>

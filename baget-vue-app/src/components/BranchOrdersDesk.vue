@@ -1,7 +1,7 @@
 <script setup>
 import OrderHistoryLookup from './OrderHistoryLookup.vue'
 import OrderHistory from './OrderHistory.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { warehouse, locations } from '../services/warehouse.js'
 import { crm } from '../services/crm.js'
 import OrderApprovalsDesk from './OrderApprovalsDesk.vue'
@@ -44,6 +44,10 @@ function accept() { return run(async()=>{
  if(failure)throw new Error(`${failure} Стан оновлено: перевірте, які вироби ще очікують приймання.`)
  }) }
 async function issued(){ notice.value='Видачу збережено. Дані картки оновлено.';try{detail.value=await warehouse(props.session.token,`/branch-orders/${detail.value.orderNo}`);if(tab.value!=='APPROVAL')await queue()}catch(e){error.value=e.message} }
+watch(() => props.initialTab, value => {
+ if (['RECEIVE', 'READY', 'APPROVAL'].includes(value) && value !== tab.value) switchTab(value)
+})
+watch(() => props.initialOrderNo, value => { if (value) void open(value) })
 onMounted(async () => { if (props.initialOrderNo) await open(props.initialOrderNo); else if (tab.value !== 'APPROVAL') await load() })
 </script>
 <template>

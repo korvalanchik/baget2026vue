@@ -1,11 +1,11 @@
 <script setup>
 import OrderHistoryLookup from './OrderHistoryLookup.vue'
 import OrderHistory from './OrderHistory.vue'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import ProductWorkshopCard from './ProductWorkshopCard.vue'
 import { loadWorkshopOrders, loadWorkshopOrder, saveWorkshopOrder, workshopColumns, millimeters, urgency } from '../services/workshop.js'
 
-const props = defineProps({ session: { type: Object, required: true }, initialOrderNo: { type: [Number, String], default: null } })
+const props = defineProps({ session: { type: Object, required: true }, initialOrderNo: { type: [Number, String], default: null }, active: { type: Boolean, default: true } })
 const orders = ref([])
 const productionDirty = ref(false)
 const loading = ref(false)
@@ -105,6 +105,34 @@ function productionChanged(data) {
   selected.value.statusOrder = data.status
   orders.value = orders.value.map(o => String(o.orderNo) === String(data.orderNo) ? { ...o, statusOrder: data.status } : o)
 }
+let pendingInitialOrderNo = null
+async function applyPendingInitialOrder() {
+  if (!props.active || !pendingInitialOrderNo) return
+  const orderNo = pendingInitialOrderNo
+  if (dirty.value && selected.value && String(selected.value.orderNo) !== String(orderNo)) {
+    error.value = 'Є незбережені зміни у відкритому замовленні. Збережіть їх або закрийте картку перед переходом до іншого замовлення.'
+    return
+  }
+  pendingInitialOrderNo = null
+  if (dialog.value?.open) dialog.value.close()
+  await open({ orderNo })
+}
+watch(() => props.initialOrderNo, value => {
+  if (!value) return
+  pendingInitialOrderNo = value
+  if (dialog.value?.isConnected) void applyPendingInitialOrder()
+})
+watch(selected, value => {
+  if (props.active && !value && pendingInitialOrderNo && dialog.value?.isConnected) void applyPendingInitialOrder()
+})
+watch(() => props.active, active => {
+  if (!active) {
+    if (dialog.value?.open) dialog.value.close()
+    return
+  }
+  if (pendingInitialOrderNo) void applyPendingInitialOrder()
+  else if (selected.value && dialog.value && !dialog.value.open) dialog.value.showModal()
+})
 onMounted(async () => { await refresh(); if (props.initialOrderNo) await open({ orderNo: props.initialOrderNo }) })
 </script>
 
