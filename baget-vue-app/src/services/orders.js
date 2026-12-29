@@ -1,4 +1,5 @@
 import { apiOrigin } from './auth.js'
+import { getCachedCatalog } from './catalogCache.js'
 
 async function getData(response, fallback) {
   if (response.ok) return response.json()
@@ -8,10 +9,17 @@ async function getData(response, fallback) {
 }
 function headers(token) { return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } }
 
-export async function loadOrderCatalog(token, configuredOnly = false) {
+export async function loadOrderCatalog(token, configuredOnly = false, options = {}) {
   const query = configuredOnly ? '?configuredOnly=true' : ''
-  const response = await fetch(`${apiOrigin}/api/parts/profillist${query}`, { headers: headers(token) })
-  return getData(response, 'Не вдалося завантажити каталог багетів.')
+  const cacheKey = `order-catalog:${token}:${configuredOnly}`
+  return getCachedCatalog(
+    cacheKey,
+    async () => {
+      const response = await fetch(`${apiOrigin}/api/parts/profillist${query}`, { headers: headers(token) })
+      return getData(response, 'Не вдалося завантажити каталог багетів.')
+    },
+    options,
+  )
 }
 export async function searchCustomers(token, query, signal) {
   const response = await fetch(`${apiOrigin}/api/customers/searchByPhonePrefix?prefix=${encodeURIComponent(query)}`, {
