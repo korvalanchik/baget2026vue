@@ -75,7 +75,11 @@ const activeSection = ref(
     : session.value?.roles?.some(role => ["ROLE_CASHIER", "ROLE_SENIOR_CASHIER"].includes(role)) ? "prro" : scannedProduct ? "scanning" : "home",
 );
 const prroMounted = ref(activeSection.value === "prro");
-watch(activeSection, section => { if (section === "prro") prroMounted.value = true; });
+const mountedSections = ref(new Set([activeSection.value]));
+watch(activeSection, section => {
+  mountedSections.value.add(section);
+  if (section === "prro") prroMounted.value = true;
+});
 const navigation = [
   { id: "home", icon: "⌂", label: "Мої завдання" },
   {
@@ -202,23 +206,23 @@ function signOut() {
         </div>
       </header>
       <div v-if="prroMounted && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session))" v-show="activeSection === 'prro'"><DeskLayout title="Каса / ПРРО" description="Відкриття зміни, фіскалізація чеків та закриття касової зміни."><PrroDesk :session="session" /></DeskLayout></div>
-      <KeepAlive><TaskHome v-if="activeSection === 'home'" :session="session" @navigate="taskNavigate" /></KeepAlive>
-      <KeepAlive><EstimateCalculator v-if="activeSection === 'new-order' && canAccess(session, 'orders:create')" :session="session" /></KeepAlive>
-      <KeepAlive><SettingsDesk v-if="activeSection === 'settings' && isAdmin" :session="session" /></KeepAlive>
-      <KeepAlive><FrameSamplesDesk v-if="activeSection === 'samples' && canAccess(session, 'samples:read')" :session="session" /></KeepAlive>
-      <KeepAlive><BranchOrdersDesk v-if="activeSection === 'orders' && canAccess(session, 'orders:read')" :session="session" :initial-tab="taskContext?.tab" :initial-order-no="taskContext?.orderNo" /></KeepAlive>
-      <KeepAlive><DeskLayout v-if="activeSection === 'cash' && canAcceptCustomerPayment(session)" title="Каси та рахунки" description="Щоденна робота з коштами філій та центральної каси."><CashDesk :session="session" @open-purchase="taskNavigate({ section: 'finance', tab: 'purchases', receiptId: $event })" /></DeskLayout></KeepAlive>
-      <KeepAlive><FinanceDesk v-if="activeSection === 'finance' && canAcceptCustomerPayment(session)" :session="session" :initial-tab="taskContext?.tab" :initial-receipt-id="taskContext?.receiptId" @open-workshop-order="taskNavigate({ section: 'workshop', orderNo: $event })" /></KeepAlive>
-      <KeepAlive><CustomersDesk v-if="activeSection === 'customers' && canAccess(session, 'customers:crm:read')" :session="session" :initial-customer="taskContext?.customer" /></KeepAlive>
-      <KeepAlive><WorkshopDesk v-if="activeSection === 'workshop' && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))" :session="session" :initial-order-no="taskContext?.orderNo" @open-finance="activeSection = 'customers'" /></KeepAlive>
-      <KeepAlive><AccountantDesk v-if="activeSection === 'accountant' && canAccess(session, 'finance:read')" :session="session" :initial-tab="taskContext?.tab" /></KeepAlive>
-      <KeepAlive><MaterialsDesk v-if="activeSection === 'materials' && canAccess(session, 'materials:read')" :session="session" /></KeepAlive>
-      <KeepAlive><WarehouseDesk v-if="activeSection === 'warehouse' && canAccess(session, 'materials:read')" :session="session" /></KeepAlive>
-      <section v-if="activeSection === 'scanning' && canAccess(session, 'scanning:read')" style="padding:16px">
+      <TaskHome v-if="mountedSections.has('home')" v-show="activeSection === 'home'" :session="session" @navigate="taskNavigate" />
+      <EstimateCalculator v-if="mountedSections.has('new-order') && canAccess(session, 'orders:create')" v-show="activeSection === 'new-order'" :session="session" />
+      <SettingsDesk v-if="mountedSections.has('settings') && isAdmin" v-show="activeSection === 'settings'" :session="session" />
+      <FrameSamplesDesk v-if="mountedSections.has('samples') && canAccess(session, 'samples:read')" v-show="activeSection === 'samples'" :session="session" />
+      <BranchOrdersDesk v-if="mountedSections.has('orders') && canAccess(session, 'orders:read')" v-show="activeSection === 'orders'" :session="session" :initial-tab="taskContext?.tab" :initial-order-no="taskContext?.orderNo" />
+      <DeskLayout v-if="mountedSections.has('cash') && canAcceptCustomerPayment(session)" v-show="activeSection === 'cash'" title="Каси та рахунки" description="Щоденна робота з коштами філій та центральної каси."><CashDesk :session="session" @open-purchase="taskNavigate({ section: 'finance', tab: 'purchases', receiptId: $event })" /></DeskLayout>
+      <FinanceDesk v-if="mountedSections.has('finance') && canAcceptCustomerPayment(session)" v-show="activeSection === 'finance'" :session="session" :initial-tab="taskContext?.tab" :initial-receipt-id="taskContext?.receiptId" @open-workshop-order="taskNavigate({ section: 'workshop', orderNo: $event })" />
+      <CustomersDesk v-if="mountedSections.has('customers') && canAccess(session, 'customers:crm:read')" v-show="activeSection === 'customers'" :session="session" :initial-customer="taskContext?.customer" />
+      <WorkshopDesk v-if="mountedSections.has('workshop') && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))" v-show="activeSection === 'workshop'" :active="activeSection === 'workshop'" :session="session" :initial-order-no="taskContext?.orderNo" @open-finance="activeSection = 'customers'" />
+      <AccountantDesk v-if="mountedSections.has('accountant') && canAccess(session, 'finance:read')" v-show="activeSection === 'accountant'" :session="session" :initial-tab="taskContext?.tab" />
+      <MaterialsDesk v-if="mountedSections.has('materials') && canAccess(session, 'materials:read')" v-show="activeSection === 'materials'" :session="session" />
+      <WarehouseDesk v-if="mountedSections.has('warehouse') && canAccess(session, 'materials:read')" v-show="activeSection === 'warehouse'" :session="session" />
+      <section v-if="mountedSections.has('scanning') && canAccess(session, 'scanning:read')" v-show="activeSection === 'scanning'" style="padding:16px">
         <button v-if="canAcceptCustomerPayment(session)" type="button" :disabled="scanBusy" style="min-height:44px;margin-bottom:12px" @click="scanTracking = !scanTracking">{{ scanTracking ? 'До видачі клієнту' : 'Переміщення та історія виробу' }}</button>
-        <KeepAlive><CrmQrIssueDesk v-if="canAcceptCustomerPayment(session) && !scanTracking" :session="session" :initial-token="scannedProduct" @busy="scanBusy = $event" /></KeepAlive>
+        <CrmQrIssueDesk v-if="canAcceptCustomerPayment(session)" v-show="!scanTracking" :session="session" :initial-token="scannedProduct" @busy="scanBusy = $event" />
         <h1 v-if="!canAcceptCustomerPayment(session) || scanTracking">Сканування виробу</h1>
-        <KeepAlive><ProductTracking v-if="!canAcceptCustomerPayment(session) || scanTracking" :session="session" :initial-token="scannedProduct" /></KeepAlive>
+        <ProductTracking v-if="!canAcceptCustomerPayment(session) || canAcceptCustomerPayment(session)" v-show="!canAcceptCustomerPayment(session) || scanTracking" :session="session" :initial-token="scannedProduct" />
       </section>
       <section v-if="!(activeSection === 'home' || (activeSection === 'new-order' && canAccess(session, 'orders:create')) || (activeSection === 'settings' && isAdmin) || (activeSection === 'samples' && canAccess(session, 'samples:read')) || (activeSection === 'orders' && canAccess(session, 'orders:read')) || (activeSection === 'cash' && canAcceptCustomerPayment(session)) || (activeSection === 'finance' && canAcceptCustomerPayment(session)) || (activeSection === 'customers' && canAccess(session, 'customers:crm:read')) || (activeSection === 'workshop' && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))) || (activeSection === 'accountant' && canAccess(session, 'finance:read')) || (activeSection === 'materials' && canAccess(session, 'materials:read')) || (activeSection === 'warehouse' && canAccess(session, 'materials:read')) || (activeSection === 'scanning' && canAccess(session, 'scanning:read')) || (activeSection === 'prro' && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session))))" class="placeholder-page">
         <p>
