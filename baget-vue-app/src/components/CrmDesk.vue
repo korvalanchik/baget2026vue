@@ -120,6 +120,9 @@ async function board(reset = false) {
   clearTimeout(boardSearchTimer)
   const q = normalizeCustomerSearchQuery(filters.q)
   if (q && !isCustomerSearchReady(q)) {
+    boardController?.abort()
+    boardController = null
+    boardGeneration++
     searchHint.value = customerSearchHint(q)
     rows.value = []
     hasMore.value = false
