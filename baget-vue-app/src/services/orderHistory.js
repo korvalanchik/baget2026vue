@@ -1,7 +1,7 @@
 import { apiOrigin } from './auth.js'
 import { outcomes, productionStates, orderStates } from '../calculation/crm.js'
-export async function orderHistory(token, path) {
- const r = await fetch(`${apiOrigin}/api/order-history${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+export async function orderHistory(token, path, signal) {
+ const r = await fetch(`${apiOrigin}/api/order-history${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal })
  const data = await r.json().catch(() => null)
  if (!r.ok) throw new Error(r.status === 404 ? 'Замовлення не знайдено або немає доступу.' : data?.message || `Не вдалося завантажити історію (HTTP ${r.status}). Спробуйте оновити.`)
  return data

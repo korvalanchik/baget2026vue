@@ -12,6 +12,7 @@ import { productInvoicePdf } from '../services/productInvoices.js'
 import { openPreliminaryOrderInvoice } from '../services/preliminaryOrderInvoice.js'
 import { canAcceptCustomerPayment } from '../services/customerPayments.js'
 import { canAccess } from '../services/auth.js'
+import { CUSTOMER_SEARCH_DEBOUNCE_MS, customerSearchHint, isCustomerSearchReady, normalizeCustomerSearchQuery } from '../calculation/customerSearch.js'
 import { productWorkshop, initiateClientStop, loadWorkshopStopRequests } from '../services/production.js'
 import { outcomes, locations, productionStates, orderStates, phoneLink, contactPayload, groupedOrders } from '../calculation/crm.js'
 const props = defineProps({ session: { type: Object, required: true }, initialCustomer: { type: Object, default: null } })
@@ -110,19 +111,68 @@ async function downloadInvoicePdf(invoiceId, invoiceNo) {
  }
 }
 let boardGeneration = 0, retry = null
+let boardSearchTimer = null, boardController = null
+const searchHint = ref('')
 const fmtDate = value => value ? new Date(value.length === 10 ? value + 'T12:00:00' : value).toLocaleString('uk-UA', value.length === 10 ? { day: '2-digit', month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'
-const api = (path, body) => crm(props.session.token, path, body)
+const api = (path, body, signal) => crm(props.session.token, path, body, signal)
 const cardPath = () => `/customers/${selected.value.customerId}/branches/${selected.value.branchNo}`
 async function board(reset = false) {
+  clearTimeout(boardSearchTimer)
+  const q = normalizeCustomerSearchQuery(filters.q)
+  if (q && !isCustomerSearchReady(q)) {
+    boardController?.abort()
+    boardController = null
+    boardGeneration++
+    searchHint.value = customerSearchHint(q)
+    rows.value = []
+    hasMore.value = false
+    loading.value = false
+    return
+  }
+  searchHint.value = ''
   if (reset) page.value = 0
-  const generation = ++boardGeneration; loading.value = true; error.value = ''
+  boardController?.abort()
+  const controller = new AbortController()
+  boardController = controller
+  const generation = ++boardGeneration
+  loading.value = true
+  error.value = ''
   try {
-    const query = new URLSearchParams({ ...filters, tab: isSettlement.value ? settlementFilter.value : filters.tab, page: page.value })
+    const query = new URLSearchParams({ ...filters, q, tab: isSettlement.value ? settlementFilter.value : filters.tab, page: page.value })
     if (!filters.branch) query.delete('branch')
-    const result = await api('/customers?' + query)
+    const result = await api('/customers?' + query, undefined, controller.signal)
     if (generation === boardGeneration) { rows.value = result.rows; hasMore.value = result.hasMore }
-  } catch (e) { if (generation === boardGeneration) error.value = e.message } finally { if (generation === boardGeneration) loading.value = false }
+  } catch (e) {
+    if (generation === boardGeneration && e.name !== 'AbortError') error.value = e.message
+  } finally {
+    if (generation === boardGeneration) {
+      loading.value = false
+      if (boardController === controller) boardController = null
+    }
+  }
 }
+watch(() => filters.q, value => {
+  clearTimeout(boardSearchTimer)
+  boardController?.abort()
+  boardController = null
+  boardGeneration++
+  loading.value = false
+  error.value = ''
+  const query = normalizeCustomerSearchQuery(value)
+  if (!query) {
+    searchHint.value = ''
+    void board(true)
+    return
+  }
+  if (!isCustomerSearchReady(query)) {
+    searchHint.value = customerSearchHint(query)
+    rows.value = []
+    hasMore.value = false
+    return
+  }
+  searchHint.value = ''
+  boardSearchTimer = setTimeout(() => void board(true), CUSTOMER_SEARCH_DEBOUNCE_MS)
+})
 async function pickupSaved(customer, result) {
   if (selected.value?.customerId === customer.customerId && selected.value?.branchNo === customer.branchNo) {
     detail.value.pickupOrders = result.pickupOrders
@@ -198,7 +248,11 @@ watch(() => props.initialCustomer, async customer => {
   await open(customer)
 })
 function preventLeave(event) { if (selected.value && dirty.value) { event.preventDefault(); event.returnValue = '' } }
-onBeforeUnmount(() => window.removeEventListener('beforeunload', preventLeave))
+onBeforeUnmount(() => {
+  clearTimeout(boardSearchTimer)
+  boardController?.abort()
+  window.removeEventListener('beforeunload', preventLeave)
+})
 onMounted(async () => {
   window.addEventListener('beforeunload', preventLeave)
   formBaseline.value = JSON.stringify(form)
@@ -220,7 +274,8 @@ onMounted(async () => {
    <div class="board-controls">
     <nav class="segment" aria-label="Групи клієнтів"><button v-for="(name, key) in tabs" :key="key" :aria-pressed="filters.tab === key" :class="{ active: filters.tab === key }" :disabled="loading" @click="filters.tab = key; filters.all = false; board(true)">{{ name }}</button></nav>
     <form class="filters" @submit.prevent="board(true)">
-     <label class="search-field"><span>Пошук клієнта</span><input v-model="filters.q" maxlength="100" placeholder="Ім’я, телефон або № замовлення"></label>
+     <label class="search-field"><span>Пошук клієнта</span><input v-model="filters.q" maxlength="100" autocomplete="off" placeholder="Ім’я, телефон або № замовлення"></label>
+     <p v-if="searchHint" class="muted" role="status">{{ searchHint }}</p>
      <label class="branch-field"><span>Філія</span><select v-model="filters.branch" :disabled="loading" @change="board(true)"><option value="">Усі доступні</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
      <button class="primary" :disabled="loading">{{ loading ? 'Пошук…' : 'Знайти' }}</button>
      <label v-if="isSettlement" class="settlement-filter">Розрахунки<select v-model="settlementFilter" :disabled="loading" @change="board(true)"><option value="SETTLEMENT">Борг або аванс</option><option value="DEBT">Є борг</option><option value="ADVANCE">Є аванс</option><option value="OVERDUE">Минув строк оплати рахунку</option></select></label>
