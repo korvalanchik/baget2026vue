@@ -11,10 +11,11 @@ import { crm } from '../services/crm.js'
 import { productInvoicePdf } from '../services/productInvoices.js'
 import { openPreliminaryOrderInvoice } from '../services/preliminaryOrderInvoice.js'
 import { canAcceptCustomerPayment } from '../services/customerPayments.js'
+import { canAccess } from '../services/auth.js'
 import { productWorkshop, initiateClientStop, loadWorkshopStopRequests } from '../services/production.js'
 import { outcomes, locations, productionStates, orderStates, phoneLink, contactPayload, groupedOrders } from '../calculation/crm.js'
 const props = defineProps({ session: { type: Object, required: true }, initialCustomer: { type: Object, default: null } })
-const emit = defineEmits(['finance'])
+const emit = defineEmits(['finance', 'create-order'])
 const cardElement = ref(null), listElement = ref(null), cardTab = ref('contact'), showLinks = ref(false)
 const qrOpen = ref(false), qrBusy = ref(false)
 const issueOrder = ref(null), issueLocked = ref(false)
@@ -148,6 +149,16 @@ async function open(row) {
     await nextTick(); cardElement.value?.focus({ preventScroll: true }); cardElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (e) { error.value = e.message } finally { saving.value = false }
 }
+function createOrderFromCustomer() {
+  if (!selected.value || !canAccess(props.session, 'orders:create')) return
+  emit('create-order', {
+    custNo: selected.value.customerId,
+    company: selected.value.company || '',
+    phone: selected.value.mobile || '',
+    branchNo: selected.value.branchNo,
+    branchName: selected.value.branchName || '',
+  })
+}
 function close() { if (saving.value || (dirty.value && !window.confirm('Відкинути незбережений запис?'))) return; selected.value = null; detail.value = null; nextTick(() => listElement.value?.focus()) }
 async function history(delta) {
   if (saving.value) return
@@ -236,7 +247,7 @@ onMounted(async () => {
      <nav class="pagination" aria-label="Сторінки клієнтів"><button :disabled="loading || !page" @click="page--; board()">← Назад</button><span>{{ page + 1 }}</span><button :disabled="loading || !hasMore" @click="page++; board()">Далі →</button></nav>
     </aside>
     <section v-if="selected && detail" ref="cardElement" class="customer-card" tabindex="-1" aria-label="Картка клієнта">
-     <header class="card-heading"><div><span class="eyebrow">{{ selected.branchName }}</span><h2>{{ selected.company }}</h2><a v-if="phoneLink(selected.mobile)" class="phone" :href="phoneLink(selected.mobile)">{{ selected.mobile }}</a><span v-else class="muted">Телефон не вказано</span></div><div class="card-actions"><button :disabled="saving" @click="close">← До списку</button><button :disabled="saving" @click="open(selected)">Оновити</button></div></header>
+     <header class="card-heading"><div><span class="eyebrow">{{ selected.branchName }}</span><h2>{{ selected.company }}</h2><a v-if="phoneLink(selected.mobile)" class="phone" :href="phoneLink(selected.mobile)">{{ selected.mobile }}</a><span v-else class="muted">Телефон не вказано</span></div><div class="card-actions"><button v-if="canAccess(session, 'orders:create')" class="primary" :disabled="saving || qrBusy || !!issueOrder" @click="createOrderFromCustomer">＋ Нове замовлення</button><button :disabled="saving" @click="close">← До списку</button><button :disabled="saving" @click="open(selected)">Оновити</button></div></header>
      <div class="card-summary"><span v-if="detail.profile.nextContactDate" class="reminder">{{ contactTiming(detail.profile.nextContactDate) }}: <strong>{{ fmtDate(detail.profile.nextContactDate) }}</strong></span><span v-else class="muted">Наступний контакт не заплановано</span><span v-if="dirty" class="unsaved">Незбережений запис</span></div>
      <div class="finance-action"><button v-if="financeAllowed" class="primary" :disabled="saving" @click="emit('finance', selected)">Оплата, аванс і фінансовий стан</button></div>
      <nav class="card-nav" aria-label="Розділи картки"><button v-for="(name, key) in cardTabs" :key="key" :class="{ active: cardTab === key }" :aria-pressed="cardTab === key" :disabled="saving" @click="cardTab = key">{{ name }}<span v-if="key === 'orders'"> · {{ orders.length }}</span></button></nav>
