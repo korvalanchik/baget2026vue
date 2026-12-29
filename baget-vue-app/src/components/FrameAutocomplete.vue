@@ -1,6 +1,9 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { filterProfiles } from "../calculation/profileSearch.js";
+import {
+  filterProfiles,
+  MAX_PROFILE_RESULTS,
+} from "../calculation/profileSearch.js";
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: "" },
@@ -16,8 +19,19 @@ const active = ref(-1);
 const matches = computed(() => filterProfiles(props.profiles, query.value));
 const listId = computed(() => `${props.inputId}-list`);
 const selected = computed(() =>
-  props.profiles.find((p) => String(p.partNo) === String(props.modelValue)),
+  props.profiles.find((profile) => String(profile.partNo) === String(props.modelValue)),
 );
+const formattedPrice = (value) => {
+  if (value == null || value === "") return "—";
+  const price = Number(value);
+  return Number.isFinite(price)
+    ? new Intl.NumberFormat("uk-UA", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(price)
+    : "—";
+};
+
 watch(
   selected,
   (profile) => {
@@ -40,19 +54,21 @@ watch(active, async (index) => {
   await nextTick();
   list.value?.children[index]?.scrollIntoView({ block: "nearest" });
 });
+
 function input(event) {
   query.value = event.target.value;
   open.value = true;
   active.value = -1;
-  // A typed label is not a confirmed catalog selection.
   emit("update:modelValue", "");
 }
+
 function choose(profile) {
   query.value = profile.description;
   emit("update:modelValue", profile.partNo);
   open.value = false;
   active.value = -1;
 }
+
 function keydown(event) {
   if (event.key === "Escape") {
     open.value = false;
@@ -60,10 +76,13 @@ function keydown(event) {
     return;
   }
   if (event.key === "Enter") {
-    event.preventDefault();
     if (open.value && matches.value.length) {
-      if (active.value >= 0) choose(matches.value[active.value]);
-      else if (matches.value.length === 1) choose(matches.value[0]);
+      const selectedProfile =
+        matches.value[active.value >= 0 ? active.value : 0];
+      if (active.value >= 0 || matches.value.length === 1) {
+        event.preventDefault();
+        choose(selectedProfile);
+      }
     }
     return;
   }
@@ -79,6 +98,7 @@ function keydown(event) {
         ? count - 1
         : active.value - 1;
 }
+
 function blur(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) open.value = false;
 }
@@ -86,7 +106,7 @@ function blur(event) {
 
 <template>
   <div class="frame-search" @focusout="blur">
-    <label :for="inputId">Артикул багета</label>
+    <label :for="inputId">Артикул або назва багету</label>
     <input
       :id="inputId"
       :value="query"
@@ -100,7 +120,7 @@ function blur(event) {
       :aria-activedescendant="
         open && active >= 0 ? `${listId}-${active}` : undefined
       "
-      placeholder="Введіть частину артикулу"
+      placeholder="Введіть артикул або назву"
       @input="input"
       @focus="open = true"
       @keydown="keydown"
@@ -124,7 +144,11 @@ function blur(event) {
         @click="choose(profile)"
         @mousemove="active = index"
       >
-        {{ profile.description }}
+        <strong>{{ profile.description }}</strong>
+        <span class="frame-match-meta">
+          Артикул {{ profile.partNo }} · Ширина {{ profile.profilWidth ?? "—" }} мм ·
+          {{ formattedPrice(profile.listPrice) }} грн/м
+        </span>
       </li>
       <li v-if="!matches.length" role="presentation" class="empty">
         Збігів не знайдено
@@ -133,8 +157,10 @@ function blur(event) {
     <small
       v-if="query.trim() && !modelValue && !disabled"
       class="selection-hint"
-      >Оберіть багет зі знайдених позицій.</small
-    >
+    >Оберіть багет зі знайдених позицій.</small>
+    <small v-if="matches.length === MAX_PROFILE_RESULTS" class="selection-hint">
+      Показано перші {{ MAX_PROFILE_RESULTS }} збігів. Уточніть пошук для точнішого результату.
+    </small>
   </div>
 </template>
 
@@ -166,7 +192,7 @@ function blur(event) {
   list-style: none;
   margin: 4px 0 0;
   padding: 4px;
-  max-height: 260px;
+  max-height: 320px;
   overflow-y: auto;
   background: white;
   border: 1px solid #d7ded9;
@@ -174,13 +200,20 @@ function blur(event) {
   box-shadow: 0 8px 24px #253c3020;
 }
 .frame-matches li {
-  padding: 10px 12px;
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
   border-radius: 5px;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 .frame-matches li.active {
   background: #edf4f0;
+}
+.frame-match-meta {
+  color: #64736a;
+  font-size: 12px;
+  line-height: 1.4;
 }
 .frame-matches .empty {
   cursor: default;
