@@ -22,10 +22,14 @@ const scanTracking = ref(false), scanBusy = ref(false), scanTrackingMounted = re
 watch(scanTracking, enabled => { if (enabled) scanTrackingMounted.value = true; });
 import CustomersDesk from "./components/CustomersDesk.vue";
 import WorkshopDesk from "./components/WorkshopDesk.vue";
+import GlobalCommandPalette from "./components/GlobalCommandPalette.vue";
 import { canAccess, clearSession, restoreSession } from "./services/auth.js";
 
 const taskContext = ref(null);
 const menuOpen = ref(false);
+const paletteOpen = ref(false);
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+const paletteShortcut = computed(() => isMac ? "⌘ K" : "Ctrl K");
 const mobile = ref(window.matchMedia("(max-width: 750px)").matches);
 const menuButton = ref(null), sidebar = ref(null), content = ref(null);
 const mobileQuery = window.matchMedia("(max-width: 750px)");
@@ -66,8 +70,14 @@ watchEffect(onCleanup => {
   document.body.style.overflow = "hidden";
   onCleanup(() => { document.body.style.overflow = before; });
 });
-onMounted(() => mobileQuery.addEventListener("change", resizeMenu));
-onBeforeUnmount(() => mobileQuery.removeEventListener("change", resizeMenu));
+onMounted(() => {
+  mobileQuery.addEventListener("change", resizeMenu);
+  window.addEventListener("keydown", handleGlobalShortcut);
+});
+onBeforeUnmount(() => {
+  mobileQuery.removeEventListener("change", resizeMenu);
+  window.removeEventListener("keydown", handleGlobalShortcut);
+});
 
 const session = ref(restoreSession());
 const activeSection = ref(
@@ -130,6 +140,27 @@ function taskNavigate(target) {
   activeSection.value = target.section;
   closeMenu();
 }
+function openCommandPalette() {
+  paletteOpen.value = true;
+}
+function closeCommandPalette() {
+  paletteOpen.value = false;
+}
+function handleGlobalShortcut(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    openCommandPalette();
+  }
+}
+function openOrderFromPalette(row) {
+  taskNavigate({ section: "orders", tab: "RECEIVE", orderNo: row.orderNo });
+}
+function openCustomerFromPalette(row) {
+  taskNavigate({ section: "customers", customer: row });
+}
+function createOrderFromPalette() {
+  selectSection("new-order");
+}
 function signOut() {
   taskContext.value = null;
   scanBusy.value = false; scanTracking.value = false;
@@ -189,12 +220,11 @@ function signOut() {
         <button ref="menuButton" class="mobile-menu-button" type="button" aria-controls="main-navigation" :aria-expanded="menuOpen" @click="openMenu"><span aria-hidden="true">☰</span> Меню</button>
         <div class="mobile-brand"><img src="/brand-emblem.svg" alt="Рамарня" /></div>
         <img class="topbar-logo" src="/brand-logo.svg" alt="Рамарня — багетна майстерня" />
-        <label class="search"
-          ><span>⌕</span
-          ><input placeholder="Пошук замовлення або клієнта" /><kbd
-            >⌘ K</kbd
-          ></label
-        >
+        <button class="search" type="button" aria-label="Відкрити глобальний пошук" @click="openCommandPalette">
+          <span>⌕</span>
+          <span class="search-placeholder">Пошук замовлення або клієнта</span>
+          <kbd>{{ paletteShortcut }}</kbd>
+        </button>
         <div class="top-actions">
           <button class="icon-button" aria-label="Оновити">↻</button
           ><button class="icon-button notification" aria-label="Сповіщення">
@@ -240,6 +270,17 @@ function signOut() {
         </button>
       </section>
     </main>
+    <GlobalCommandPalette
+      v-if="paletteOpen"
+      :session="session"
+      :can-search-orders="canAccess(session, 'orders:read')"
+      :can-search-customers="canAccess(session, 'customers:crm:read')"
+      :can-create-order="canAccess(session, 'orders:create')"
+      @close="closeCommandPalette"
+      @open-order="openOrderFromPalette"
+      @open-customer="openCustomerFromPalette"
+      @create-order="createOrderFromPalette"
+    />
   </div>
 </template>
 
