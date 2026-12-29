@@ -15,7 +15,7 @@ import {
   watch,
 } from "vue";
 import { searchCustomers } from "../services/orders.js";
-import { customerSearchCharacterCount, customerSearchHint, customerSearchMinimum, CUSTOMER_SEARCH_DEBOUNCE_MS, isCustomerSearchReady, normalizeCustomerSearchQuery } from "../calculation/customerSearch.js";
+import { customerSearchHint, CUSTOMER_SEARCH_DEBOUNCE_MS, isCustomerSearchReady, normalizeCustomerSearchQuery } from "../calculation/customerSearch.js";
 import { calculatedOrder } from "../services/calculatedOrders.js";
 import { paspartuArticles } from "../services/paspartuArticles.js";
 import { openPreliminaryOrderInvoice } from "../services/preliminaryOrderInvoice.js";
@@ -266,14 +266,11 @@ function handleCustomerSearchKeydown(event) {
     clearTimeout(customerSearchTimer);
     if (customerMatches.value.length) {
       event.preventDefault();
+      chooseCustomer(customerMatches.value[activeCustomerMatch.value >= 0 ? activeCustomerMatch.value : 0]);
       return;
     }
     void findCustomers(customerSearchQuery.value, customerSearchGeneration);
   }
-}
-function searchCustomersImmediately() {
-  clearTimeout(customerSearchTimer);
-  void findCustomers(customerSearchQuery.value, customerSearchGeneration);
 }
 function clearSelectedCustomer() {
   details.custNo = "";
@@ -1459,7 +1456,7 @@ onBeforeUnmount(() => {
 .customer-lookup-results{display:grid;gap:0;margin-top:10px;max-height:250px;overflow-y:auto;border:1px solid #dce5de;border-radius:8px;background:#fff}
 .customer-lookup-results button{display:grid;gap:4px;text-align:left;border:0;border-bottom:1px solid #edf1ee;border-radius:0;background:#fff;padding:10px 12px;min-height:0}
 .customer-lookup-results button:last-child{border-bottom:0}
-.customer-lookup-results button:hover{background:#edf5ef}
+.customer-lookup-results button:hover,.customer-lookup-results button.active{background:#edf5ef}
 .customer-lookup-results strong{font-size:13px;overflow-wrap:anywhere}
 .customer-lookup-results span{font-size:12px;color:#64766c;line-height:1.4;overflow-wrap:anywhere}
 .customer-lookup .estimate-muted{margin-bottom:0}
