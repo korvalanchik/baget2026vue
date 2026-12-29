@@ -217,9 +217,10 @@ function signOut() {
       <section v-if="activeSection === 'scanning' && canAccess(session, 'scanning:read')" style="padding:16px">
         <button v-if="canAcceptCustomerPayment(session)" type="button" :disabled="scanBusy" style="min-height:44px;margin-bottom:12px" @click="scanTracking = !scanTracking">{{ scanTracking ? 'До видачі клієнту' : 'Переміщення та історія виробу' }}</button>
         <KeepAlive><CrmQrIssueDesk v-if="canAcceptCustomerPayment(session) && !scanTracking" :session="session" :initial-token="scannedProduct" @busy="scanBusy = $event" /></KeepAlive>
-        <template v-else><h1>Сканування виробу</h1><KeepAlive><ProductTracking :session="session" :initial-token="scannedProduct" /></KeepAlive></template>
+        <h1 v-if="!canAcceptCustomerPayment(session) || scanTracking">Сканування виробу</h1>
+        <KeepAlive><ProductTracking v-if="!canAcceptCustomerPayment(session) || scanTracking" :session="session" :initial-token="scannedProduct" /></KeepAlive>
       </section>
-      <section v-if="!(activeSection === 'prro' && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session))) && !allowedNavigation.some(item => item.id === activeSection)" class="placeholder-page">
+      <section v-if="!['home', 'new-order', 'settings', 'samples', 'orders', 'cash', 'finance', 'customers', 'workshop', 'accountant', 'materials', 'warehouse', 'scanning'].includes(activeSection) && !(activeSection === 'prro' && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session)))" class="placeholder-page">
         <p>
           Розділ «{{
             navigation.find((item) => item.id === activeSection)?.label
