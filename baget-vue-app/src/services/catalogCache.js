@@ -35,6 +35,12 @@ export async function getCachedCatalog(
   }
 }
 
-export function clearCatalogCache() {
-  cache.clear();
+export function clearCatalogCache(prefix) {
+  if (!prefix) {
+    cache.clear();
+    return;
+  }
+  for (const key of cache.keys()) {
+    if (key.startsWith(prefix)) cache.delete(key);
+  }
 }
