@@ -161,6 +161,9 @@ function openCustomerFromPalette(row) {
 function createOrderFromPalette() {
   selectSection("new-order");
 }
+function createOrderFromCustomer(customer) {
+  taskNavigate({ section: "new-order", customer });
+}
 function signOut() {
   taskContext.value = null;
   scanBusy.value = false; scanTracking.value = false;
@@ -238,13 +241,13 @@ function signOut() {
       </header>
       <div v-if="prroMounted && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session))" v-show="activeSection === 'prro'"><DeskLayout title="Каса / ПРРО" description="Відкриття зміни, фіскалізація чеків та закриття касової зміни."><PrroDesk :session="session" /></DeskLayout></div>
       <TaskHome v-if="mountedSections.has('home')" v-show="activeSection === 'home'" :session="session" @navigate="taskNavigate" />
-      <EstimateCalculator v-if="mountedSections.has('new-order') && canAccess(session, 'orders:create')" v-show="activeSection === 'new-order'" :session="session" />
+      <EstimateCalculator v-if="mountedSections.has('new-order') && canAccess(session, 'orders:create')" v-show="activeSection === 'new-order'" :session="session" :initial-customer="taskContext?.customer" />
       <SettingsDesk v-if="mountedSections.has('settings') && isAdmin" v-show="activeSection === 'settings'" :session="session" />
       <FrameSamplesDesk v-if="mountedSections.has('samples') && canAccess(session, 'samples:read')" v-show="activeSection === 'samples'" :session="session" />
       <BranchOrdersDesk v-if="mountedSections.has('orders') && canAccess(session, 'orders:read')" v-show="activeSection === 'orders'" :session="session" :initial-tab="taskContext?.tab" :initial-order-no="taskContext?.orderNo" />
       <DeskLayout v-if="mountedSections.has('cash') && canAcceptCustomerPayment(session)" v-show="activeSection === 'cash'" title="Каси та рахунки" description="Щоденна робота з коштами філій та центральної каси."><CashDesk :session="session" @open-purchase="taskNavigate({ section: 'finance', tab: 'purchases', receiptId: $event })" /></DeskLayout>
       <FinanceDesk v-if="mountedSections.has('finance') && canAcceptCustomerPayment(session)" v-show="activeSection === 'finance'" :session="session" :initial-tab="taskContext?.tab" :initial-receipt-id="taskContext?.receiptId" @open-workshop-order="taskNavigate({ section: 'workshop', orderNo: $event })" />
-      <CustomersDesk v-if="mountedSections.has('customers') && canAccess(session, 'customers:crm:read')" v-show="activeSection === 'customers'" :session="session" :initial-customer="taskContext?.customer" />
+      <CustomersDesk v-if="mountedSections.has('customers') && canAccess(session, 'customers:crm:read')" v-show="activeSection === 'customers'" :session="session" :initial-customer="taskContext?.customer" @create-order="createOrderFromCustomer" />
       <WorkshopDesk v-if="mountedSections.has('workshop') && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))" v-show="activeSection === 'workshop'" :active="activeSection === 'workshop'" :session="session" :initial-order-no="taskContext?.orderNo" @open-finance="activeSection = 'customers'" />
       <AccountantDesk v-if="mountedSections.has('accountant') && canAccess(session, 'finance:read')" v-show="activeSection === 'accountant'" :session="session" :initial-tab="taskContext?.tab" />
       <MaterialsDesk v-if="mountedSections.has('materials') && canAccess(session, 'materials:read')" v-show="activeSection === 'materials'" :session="session" />

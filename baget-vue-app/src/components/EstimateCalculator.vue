@@ -36,7 +36,7 @@ import {
   verifyCordChoices,
 } from "../calculation/estimate.js";
 
-const props = defineProps({ session: { type: Object, required: true } });
+const props = defineProps({ session: { type: Object, required: true }, initialCustomer: { type: Object, default: null } });
 let nextId = 1;
 const artworks = ref([newArtwork(`art-${nextId++}`)]);
 const profiles = ref([]);
@@ -259,6 +259,63 @@ function chooseCustomer(c) {
   customerMatches.value = [];
   customerSearchQuery.value = "";
   customerSearchMessage.value = "";
+}
+let initialCustomerGeneration = 0;
+async function applyInitialCustomer(customer) {
+  const custNo = customer?.custNo ?? customer?.customerId;
+  if (!custNo) return;
+  if (String(details.custNo) === String(custNo) && !savedOrder.value) return;
+
+  const hasExistingWork = Boolean(savedOrder.value || hasMeaningfulDraft());
+  if (hasExistingWork && !window.confirm(
+    "У формі вже є замовлення або незбережена чернетка. Очистити її та перейти до створення замовлення для вибраного клієнта?"
+  )) {
+    orderMessage.value = "Поточну чернетку залишено без змін. Щоб оформити замовлення для клієнта з CRM, натисніть «Очистити» або повторіть дію після завершення поточної роботи.";
+    return;
+  }
+  if (hasExistingWork) {
+    savedDirty.value = false;
+    reset();
+  }
+
+  const generation = ++initialCustomerGeneration;
+  customerSearchGeneration++;
+  clearTimeout(customerSearchTimer);
+  customerMatches.value = [];
+  customerSearchQuery.value = "";
+  customerSearchMessage.value = "";
+  searchingCustomers.value = false;
+  restoring = true;
+  Object.assign(details, {
+    custNo: String(custNo),
+    company: customer.company || customer.contact || "",
+    phone: customer.phone || customer.mobile || "",
+    address: customer.address || customer.addr1 || "",
+    notice: "",
+    dueDate: "",
+  });
+  restoring = false;
+  deadlineApprovalAgreed.value = false;
+  requestKey = newRequestKey();
+  orderMessage.value = `Клієнта ${details.company || `№${custNo}`} підставлено з CRM. Перевірте дані та додайте вироби.`;
+  changedDraft();
+
+  if (details.address) return;
+  const queries = [...new Set([details.phone, details.company].filter(Boolean))];
+  for (const query of queries) {
+    try {
+      const found = await searchCustomers(props.session.token, query);
+      if (generation !== initialCustomerGeneration || String(details.custNo) !== String(custNo)) return;
+      const match = found.find(item => String(item.custNo) === String(custNo));
+      if (match?.addr1) {
+        details.address = match.addr1;
+        orderMessage.value = `Клієнта ${details.company || `№${custNo}`} та його адресу підставлено з CRM.`;
+        return;
+      }
+    } catch {
+      // Continue with the company lookup if the phone search is unavailable.
+    }
+  }
 }
 function acceptSaved(order, restore = false) {
   const forms = restore ? restoreOrderDraft(order) : null;
@@ -600,6 +657,10 @@ onMounted(() => {
   restoreLocalDraft();
   window.addEventListener("beforeunload", preventOrderLeave);
   loadCatalog();
+  if (props.initialCustomer) void applyInitialCustomer(props.initialCustomer);
+});
+watch(() => props.initialCustomer, customer => {
+  if (customer) void applyInitialCustomer(customer);
 });
 onMounted(loadPaspartuCatalog);
 onMounted(loadLeadSettings);
