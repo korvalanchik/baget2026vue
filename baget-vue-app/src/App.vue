@@ -18,7 +18,8 @@ import ProductTracking from "./components/ProductTracking.vue";
 const scannedProduct = new URLSearchParams(window.location.search).get('product') || '';
 import LoginPage from "./components/LoginPage.vue";
 import EstimateCalculator from "./components/EstimateCalculator.vue";
-const scanTracking = ref(false), scanBusy = ref(false);
+const scanTracking = ref(false), scanBusy = ref(false), scanTrackingMounted = ref(false);
+watch(scanTracking, enabled => { if (enabled) scanTrackingMounted.value = true; });
 import CustomersDesk from "./components/CustomersDesk.vue";
 import WorkshopDesk from "./components/WorkshopDesk.vue";
 import { canAccess, clearSession, restoreSession } from "./services/auth.js";
@@ -222,7 +223,7 @@ function signOut() {
         <button v-if="canAcceptCustomerPayment(session)" type="button" :disabled="scanBusy" style="min-height:44px;margin-bottom:12px" @click="scanTracking = !scanTracking">{{ scanTracking ? 'До видачі клієнту' : 'Переміщення та історія виробу' }}</button>
         <CrmQrIssueDesk v-if="canAcceptCustomerPayment(session)" v-show="!scanTracking" :session="session" :initial-token="scannedProduct" @busy="scanBusy = $event" />
         <h1 v-if="!canAcceptCustomerPayment(session) || scanTracking">Сканування виробу</h1>
-        <ProductTracking v-show="!canAcceptCustomerPayment(session) || scanTracking" :session="session" :initial-token="scannedProduct" />
+        <ProductTracking v-if="!canAcceptCustomerPayment(session) || scanTrackingMounted" v-show="!canAcceptCustomerPayment(session) || scanTracking" :session="session" :initial-token="scannedProduct" />
       </section>
       <section v-if="!(activeSection === 'home' || (activeSection === 'new-order' && canAccess(session, 'orders:create')) || (activeSection === 'settings' && isAdmin) || (activeSection === 'samples' && canAccess(session, 'samples:read')) || (activeSection === 'orders' && canAccess(session, 'orders:read')) || (activeSection === 'cash' && canAcceptCustomerPayment(session)) || (activeSection === 'finance' && canAcceptCustomerPayment(session)) || (activeSection === 'customers' && canAccess(session, 'customers:crm:read')) || (activeSection === 'workshop' && (canAccess(session, 'workshop:read') || (taskContext?.orderNo && canAccess(session, 'finance:read')))) || (activeSection === 'accountant' && canAccess(session, 'finance:read')) || (activeSection === 'materials' && canAccess(session, 'materials:read')) || (activeSection === 'warehouse' && canAccess(session, 'materials:read')) || (activeSection === 'scanning' && canAccess(session, 'scanning:read')) || (activeSection === 'prro' && (canAccess(session, 'prro:operate') || canAcceptCustomerPayment(session))))" class="placeholder-page">
         <p>
