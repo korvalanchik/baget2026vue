@@ -13,8 +13,11 @@ export async function loadOrderCatalog(token, configuredOnly = false) {
   const response = await fetch(`${apiOrigin}/api/parts/profillist${query}`, { headers: headers(token) })
   return getData(response, 'Не вдалося завантажити каталог багетів.')
 }
-export async function searchCustomers(token, prefix) {
-  const response = await fetch(`${apiOrigin}/api/customers/searchByPhonePrefix?prefix=${encodeURIComponent(prefix)}`, { headers: headers(token) })
+export async function searchCustomers(token, query, signal) {
+  const response = await fetch(`${apiOrigin}/api/customers/searchByPhonePrefix?prefix=${encodeURIComponent(query)}`, {
+    headers: headers(token),
+    signal,
+  })
   return getData(response, 'Не вдалося знайти клієнтів.')
 }
 export async function createOrder(token, order) {
