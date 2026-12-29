@@ -96,6 +96,8 @@ const openNumber = ref("");
 const orderMessage = ref("");
 let requestKey = newRequestKey();
 let restoring = false;
+const localDraftKey = `baget.order-draft.v1.${encodeURIComponent(props.session.nickname || props.session.name || "user")}.${encodeURIComponent(String(props.session.branch.id ?? props.session.branch.name ?? "branch"))}`;
+let draftSaveTimer = null;
 let customerSearchGeneration = 0;
 function customerSearchMinimum(query) {
   return /[\p{L}]/u.test(query) ? 3 : 4;
@@ -133,11 +135,80 @@ watch(
 watch(deadlineApprovalAgreed, () => {
   if (!restoring) changedDraft();
 });
+function hasMeaningfulDraft() {
+  const emptyArtwork = newArtwork("empty");
+  const artworkChanged = artworks.value.length !== 1 || artworks.value.some(artwork =>
+    Object.keys(emptyArtwork).some(key => key !== "id" && JSON.stringify(artwork[key]) !== JSON.stringify(emptyArtwork[key])),
+  );
+  return artworkChanged || Object.values(details).some(value => String(value ?? "").trim()) || deadlineApprovalAgreed.value;
+}
+function clearLocalDraft() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = null;
+  try { window.sessionStorage.removeItem(localDraftKey); } catch { /* Сховище може бути недоступним. */ }
+}
+function saveLocalDraft() {
+  draftSaveTimer = null;
+  if (savedOrder.value || !hasMeaningfulDraft()) {
+    if (!savedOrder.value) clearLocalDraft();
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(localDraftKey, JSON.stringify({
+      version: 1,
+      updatedAt: Date.now(),
+      artworks: artworks.value,
+      details: { ...details },
+      deadlineApprovalAgreed: deadlineApprovalAgreed.value,
+      openNumber: openNumber.value,
+    }));
+  } catch {
+    // Переповнене або недоступне сховище не повинно блокувати роботу з формою.
+  }
+}
+function scheduleLocalDraftSave() {
+  if (restoring || savedOrder.value) return;
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveLocalDraft, 350);
+}
+function restoreLocalDraft() {
+  let draft;
+  try { draft = JSON.parse(window.sessionStorage.getItem(localDraftKey) || "null"); }
+  catch { clearLocalDraft(); return; }
+  if (draft?.version !== 1 || !Array.isArray(draft.artworks) || !draft.artworks.length || !draft.details) return;
+  restoring = true;
+  try {
+    artworks.value = draft.artworks;
+    Object.assign(details, {
+      custNo: draft.details.custNo || "",
+      company: draft.details.company || "",
+      phone: draft.details.phone || "",
+      address: draft.details.address || "",
+      notice: draft.details.notice || "",
+      dueDate: draft.details.dueDate || "",
+    });
+    deadlineApprovalAgreed.value = draft.deadlineApprovalAgreed === true;
+    openNumber.value = draft.openNumber || "";
+    nextId = Math.max(0, ...artworks.value.map(artwork => Number(String(artwork.id).replace("art-", "")) || 0)) + 1;
+    orderMessage.value = "Чернетку замовлення відновлено з поточного сеансу.";
+  } catch {
+    clearLocalDraft();
+  } finally {
+    restoring = false;
+  }
+}
+function preventOrderLeave(event) {
+  if (savedDirty.value || (!savedOrder.value && hasMeaningfulDraft())) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+}
 function changedDraft() {
   if (restoring) return;
   requestKey = newRequestKey();
   if (savedOrder.value) savedDirty.value = true;
   orderMessage.value = "";
+  scheduleLocalDraftSave();
 }
 // Clear an unavailable option when its material context changes.
 watch(artworks, () => {
@@ -213,6 +284,7 @@ function acceptSaved(order, restore = false) {
       address: order.address || "",
     });
   }
+  clearLocalDraft();
   savedOrder.value = order;
   deadlineApprovalAgreed.value = order.deadlineApprovalStatus === "APPROVED";
   savedDirty.value = false;
@@ -500,6 +572,7 @@ function reset() {
   deadlineStart.value = kyivToday();
   if (savedDirty.value && !window.confirm("Очистити незбережені зміни?"))
     return;
+  clearLocalDraft();
   savedOrder.value = null;
   savedDirty.value = false;
   Object.assign(details, {
@@ -522,13 +595,19 @@ function reset() {
   orderMessage.value = "";
   artworks.value = [newArtwork(`art-${nextId++}`)];
 }
-onMounted(loadCatalog);
+onMounted(() => {
+  restoreLocalDraft();
+  window.addEventListener("beforeunload", preventOrderLeave);
+  loadCatalog();
+});
 onMounted(loadPaspartuCatalog);
 onMounted(loadLeadSettings);
 onBeforeUnmount(() => {
   revision++;
   controller?.abort();
   clearTimeout(customerSearchTimer);
+  clearTimeout(draftSaveTimer);
+  window.removeEventListener("beforeunload", preventOrderLeave);
 });
 </script>
 
