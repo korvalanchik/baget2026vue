@@ -153,6 +153,7 @@ watch(() => filters.q, value => {
   boardController = null
   boardGeneration++
   loading.value = false
+  error.value = ''
   const query = normalizeCustomerSearchQuery(value)
   if (!query) {
     searchHint.value = ''
