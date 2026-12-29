@@ -26,6 +26,6 @@ jobs:
           cache: npm
           cache-dependency-path: baget-vue-app/package-lock.json
       - run: npm ci
-      - run: npx eslint src/components/PrroDesk.vue src/components/EstimateCalculator.vue src/components/FrameAutocomplete.vue src/components/GlobalCommandPalette.vue src/calculation/estimate.js src/calculation/profileSearch.js src/calculation/orderDraft.js src/calculation/workshopDocument.js tests/estimate.test.mjs tests/profileSearch.test.mjs
-      - run: node --test tests/estimate.test.mjs tests/profileSearch.test.mjs
+      - run: npx eslint src/components/PrroDesk.vue src/components/EstimateCalculator.vue src/components/FrameAutocomplete.vue src/components/GlobalCommandPalette.vue src/calculation/estimate.js src/calculation/profileSearch.js src/calculation/orderDraft.js src/calculation/workshopDocument.js src/services/catalogCache.js src/services/orders.js src/services/paspartuArticles.js tests/estimate.test.mjs tests/profileSearch.test.mjs tests/catalogCache.test.mjs
+      - run: node --test tests/estimate.test.mjs tests/profileSearch.test.mjs tests/catalogCache.test.mjs
       - run: npm run build
