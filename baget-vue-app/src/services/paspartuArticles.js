@@ -1,4 +1,5 @@
 import { apiOrigin } from "./auth.js";
+import { getCachedCatalog } from "./catalogCache.js";
 
 async function request(token, path, method = "GET", body = null) {
   const response = await fetch(`${apiOrigin}/api${path}`, {
@@ -16,11 +17,18 @@ async function request(token, path, method = "GET", body = null) {
   return data;
 }
 
-export async function paspartuArticles(token, partNo) {
-  const data = await request(token, `/paspartu-articles?partNo=${encodeURIComponent(partNo)}`);
-  if (!Array.isArray(data))
-    throw new Error("Сервер повернув некоректний каталог артикулів паспарту.");
-  return data;
+export async function paspartuArticles(token, partNo, options = {}) {
+  const cacheKey = `paspartu-articles:${token}:${partNo}`;
+  return getCachedCatalog(
+    cacheKey,
+    async () => {
+      const data = await request(token, `/paspartu-articles?partNo=${encodeURIComponent(partNo)}`);
+      if (!Array.isArray(data))
+        throw new Error("Сервер повернув некоректний каталог артикулів паспарту.");
+      return data;
+    },
+    options,
+  );
 }
 
 export async function listPaspartuArticles(token) {
