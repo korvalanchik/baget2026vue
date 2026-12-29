@@ -18,7 +18,9 @@ export function isCustomerSearchReady(value) {
 }
 
 export function customerSearchHint(value) {
-  return /[\p{L}]/u.test(normalizeCustomerSearchQuery(value))
+  const query = normalizeCustomerSearchQuery(value);
+  if (!query) return "Введіть ім’я, телефон або номер замовлення.";
+  return /[\p{L}]/u.test(query)
     ? "Введіть щонайменше 3 літери або цифри."
     : "Для пошуку за телефоном введіть щонайменше 4 цифри.";
 }
