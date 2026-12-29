@@ -106,20 +106,28 @@ function productionChanged(data) {
   orders.value = orders.value.map(o => String(o.orderNo) === String(data.orderNo) ? { ...o, statusOrder: data.status } : o)
 }
 let pendingInitialOrderNo = null
-watch(() => props.initialOrderNo, value => { if (value) pendingInitialOrderNo = value })
-onActivated(async () => {
-  if (pendingInitialOrderNo) {
-    const orderNo = pendingInitialOrderNo
-    pendingInitialOrderNo = null
-    if (dirty.value && selected.value && String(selected.value.orderNo) !== String(orderNo)) {
-      error.value = 'Є незбережені зміни у відкритому замовленні. Збережіть їх або закрийте картку перед переходом до іншого замовлення.'
-      return
-    }
-    if (dialog.value?.open) dialog.value.close()
-    await open({ orderNo })
-  } else if (selected.value && dialog.value && !dialog.value.open) {
-    dialog.value.showModal()
+async function applyPendingInitialOrder() {
+  if (!pendingInitialOrderNo) return
+  const orderNo = pendingInitialOrderNo
+  if (dirty.value && selected.value && String(selected.value.orderNo) !== String(orderNo)) {
+    error.value = 'Є незбережені зміни у відкритому замовленні. Збережіть їх або закрийте картку перед переходом до іншого замовлення.'
+    return
   }
+  pendingInitialOrderNo = null
+  if (dialog.value?.open) dialog.value.close()
+  await open({ orderNo })
+}
+watch(() => props.initialOrderNo, value => {
+  if (!value) return
+  pendingInitialOrderNo = value
+  if (dialog.value?.isConnected) void applyPendingInitialOrder()
+})
+watch(selected, value => {
+  if (!value && pendingInitialOrderNo && dialog.value?.isConnected) void applyPendingInitialOrder()
+})
+onActivated(async () => {
+  if (pendingInitialOrderNo) await applyPendingInitialOrder()
+  else if (selected.value && dialog.value && !dialog.value.open) dialog.value.showModal()
 })
 onDeactivated(() => { if (dialog.value?.open) dialog.value.close() })
 onMounted(async () => { await refresh(); if (props.initialOrderNo) await open({ orderNo: props.initialOrderNo }) })
