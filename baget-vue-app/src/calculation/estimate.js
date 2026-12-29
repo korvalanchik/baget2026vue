@@ -78,6 +78,9 @@ export function newArtwork(id) {
     pozziPerProduct: "",
   };
 }
+export function duplicateArtwork(artwork, id) {
+  return { ...JSON.parse(JSON.stringify(artwork)), id };
+}
 function number(value, label, min, max, integer = false) {
   const n = Number(value);
   if (

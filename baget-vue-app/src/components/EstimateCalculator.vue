@@ -28,6 +28,7 @@ import { loadOrderCatalog } from "../services/orders.js";
 import { previewEstimate } from "../services/calculations.js";
 import {
   buildEstimate,
+  duplicateArtwork,
   groups,
   hangers,
   newArtwork,
@@ -297,6 +298,7 @@ function chooseCustomer(c) {
   customerSearchMessage.value = "";
 }
 let initialCustomerGeneration = 0;
+let initialCustomerController = null;
 async function applyInitialCustomer(customer) {
   const custNo = customer?.custNo ?? customer?.customerId;
   if (!custNo) return;
@@ -314,6 +316,8 @@ async function applyInitialCustomer(customer) {
     reset();
   }
 
+  initialCustomerController?.abort();
+  initialCustomerController = null;
   const generation = ++initialCustomerGeneration;
   customerSearchGeneration++;
   customerSearchController?.abort();
@@ -339,20 +343,27 @@ async function applyInitialCustomer(customer) {
   changedDraft();
 
   if (details.address) return;
+  const lookupController = new AbortController();
+  initialCustomerController = lookupController;
   const queries = [...new Set([details.phone, details.company].filter(Boolean))];
-  for (const query of queries) {
-    try {
-      const found = await searchCustomers(props.session.token, query);
-      if (generation !== initialCustomerGeneration || String(details.custNo) !== String(custNo)) return;
-      const match = found.find(item => String(item.custNo) === String(custNo));
-      if (match?.addr1) {
-        details.address = match.addr1;
-        orderMessage.value = `Клієнта ${details.company || `№${custNo}`} та його адресу підставлено з CRM.`;
-        return;
+  try {
+    for (const query of queries) {
+      try {
+        const found = await searchCustomers(props.session.token, query, lookupController.signal);
+        if (lookupController.signal.aborted || generation !== initialCustomerGeneration || String(details.custNo) !== String(custNo)) return;
+        const match = found.find(item => String(item.custNo) === String(custNo));
+        if (match?.addr1) {
+          details.address = match.addr1;
+          orderMessage.value = `Клієнта ${details.company || `№${custNo}`} та його адресу підставлено з CRM.`;
+          return;
+        }
+      } catch (e) {
+        if (lookupController.signal.aborted || e.name === "AbortError") return;
+        // Continue with the company lookup if the phone search is unavailable.
       }
-    } catch {
-      // Continue with the company lookup if the phone search is unavailable.
     }
+  } finally {
+    if (initialCustomerController === lookupController) initialCustomerController = null;
   }
 }
 function acceptSaved(order, restore = false) {
@@ -505,6 +516,17 @@ async function cancelOrder() {
 }
 let controller;
 let revision = 0;
+let autoCalculateTimer = null;
+const resultStale = ref(false);
+const calculationStatus = computed(() => {
+  if (validation.value) return resultStale.value
+    ? `Попередня сума неактуальна. ${validation.value}`
+    : validation.value;
+  if (busy.value) return "Перераховуємо кошторис…";
+  if (error.value && resultStale.value) return "Не вдалося оновити кошторис. Попередня сума неактуальна.";
+  if (resultStale.value) return "Параметри змінено. Очікуємо актуальний розрахунок.";
+  return result.value ? "Кошторис актуальний" : "Кошторис ще не розраховано";
+});
 const calculation = (item) => item.product || item.mounting;
 const marginFields = [
   ["leftMm", "Ліве"],
@@ -547,13 +569,27 @@ const validation = computed(() => {
   }
 });
 function invalidate() {
+  clearTimeout(autoCalculateTimer);
+  autoCalculateTimer = null;
   revision++;
   controller?.abort();
+  controller = null;
   busy.value = false;
-  result.value = null;
+  if (result.value) resultStale.value = true;
   error.value = "";
 }
-watch(artworks, invalidate, { deep: true, flush: "sync" });
+function scheduleAutoCalculate() {
+  clearTimeout(autoCalculateTimer);
+  if (restoring || validation.value) return;
+  autoCalculateTimer = setTimeout(() => {
+    autoCalculateTimer = null;
+    if (!validation.value && !orderBusy.value) void calculate();
+  }, 500);
+}
+watch(artworks, () => {
+  invalidate();
+  scheduleAutoCalculate();
+}, { deep: true, flush: "sync" });
 watch(
   () => props.session.token,
   () => {
@@ -631,6 +667,8 @@ function outerSize(a) {
   return `${amount(Number(a.widthMm) + Number(m.leftMm || 0) + Number(m.rightMm || 0))} × ${amount(Number(a.heightMm) + Number(m.topMm || 0) + Number(m.bottomMm || 0))} мм`;
 }
 async function calculate() {
+  clearTimeout(autoCalculateTimer);
+  autoCalculateTimer = null;
   error.value = "";
   let payload;
   try {
@@ -643,7 +681,7 @@ async function calculate() {
   controller = new AbortController();
   const current = ++revision;
   busy.value = true;
-  result.value = null;
+  if (result.value) resultStale.value = true;
   try {
     const response = await previewEstimate(
       props.session.token,
@@ -655,6 +693,7 @@ async function calculate() {
     if (current === revision) {
       verifyCordChoices(response, payload);
       result.value = response;
+      resultStale.value = false;
     }
   } catch (e) {
     if (current === revision && e.name !== "AbortError") {
@@ -668,9 +707,14 @@ async function calculate() {
   }
 }
 function reset() {
-  deadlineStart.value = kyivToday();
   if (savedDirty.value && !window.confirm("Очистити незбережені зміни?"))
     return;
+  clearTimeout(autoCalculateTimer);
+  autoCalculateTimer = null;
+  initialCustomerGeneration++;
+  initialCustomerController?.abort();
+  initialCustomerController = null;
+  deadlineStart.value = kyivToday();
   clearLocalDraft();
   savedOrder.value = null;
   savedDirty.value = false;
@@ -696,6 +740,15 @@ function reset() {
   openNumber.value = "";
   orderMessage.value = "";
   artworks.value = [newArtwork(`art-${nextId++}`)];
+  result.value = null;
+  resultStale.value = false;
+}
+function duplicateArtworkAfter(index) {
+  if (artworks.value.length >= 50) return;
+  const source = artworks.value[index];
+  if (!source) return;
+  const copy = duplicateArtwork(source, `art-${nextId++}`);
+  artworks.value.splice(index + 1, 0, copy);
 }
 onMounted(() => {
   restoreLocalDraft();
@@ -711,8 +764,10 @@ onMounted(loadLeadSettings);
 onBeforeUnmount(() => {
   revision++;
   controller?.abort();
+  clearTimeout(autoCalculateTimer);
   clearTimeout(customerSearchTimer);
   customerSearchController?.abort();
+  initialCustomerController?.abort();
   clearTimeout(draftSaveTimer);
   window.removeEventListener("beforeunload", preventOrderLeave);
 });
@@ -877,13 +932,22 @@ onBeforeUnmount(() => {
         >
           <div class="estimate-heading">
             <h2>Виріб {{ index + 1 }}</h2>
-            <button
-              v-if="artworks.length > 1"
-              type="button"
-              @click="artworks.splice(index, 1)"
-            >
-              Видалити виріб
-            </button>
+            <div class="estimate-item-actions">
+              <button
+                type="button"
+                :disabled="artworks.length >= 50"
+                @click="duplicateArtworkAfter(index)"
+              >
+                Дублювати виріб
+              </button>
+              <button
+                v-if="artworks.length > 1"
+                type="button"
+                @click="artworks.splice(index, 1)"
+              >
+                Видалити виріб
+              </button>
+            </div>
           </div>
           <label class="estimate-check"
             ><input v-model="a.withFrame" type="checkbox" /> Оформлення в
@@ -1226,15 +1290,30 @@ onBeforeUnmount(() => {
             :disabled="artworks.length >= 50"
             @click="artworks.push(newArtwork(`art-${nextId++}`))"
           >
-            ＋ Додати виріб</button
-          ><button type="button" @click="reset">Очистити</button
-          ><button
-            class="primary"
-            type="submit"
-            :disabled="busy || catalogBusy || Boolean(validation)"
-          >
-            {{ busy ? "Розраховуємо…" : "Розрахувати кошторис" }}
+            ＋ Додати виріб
           </button>
+          <button type="button" @click="reset">Очистити</button>
+        </div>
+      </fieldset>
+      <p v-if="validation" class="estimate-muted">{{ validation }}</p>
+      <p v-if="error" role="alert" class="form-message">{{ error }}</p>
+    </form>
+    <div class="estimate-fixed-actions" aria-label="Підсумок і дії із замовленням">
+      <div class="estimate-fixed-summary" aria-live="polite">
+        <span class="estimate-fixed-label">{{ resultStale ? "Попередній підсумок" : "Підсумок" }}</span>
+        <strong>{{ result ? money(result.total) : "—" }}</strong>
+        <span :class="{ 'estimate-status-warning': validation || resultStale, 'estimate-status-busy': busy }">
+          {{ calculationStatus }}
+        </span>
+      </div>
+      <div class="estimate-fixed-buttons">
+        <button
+          type="button"
+          :disabled="busy || catalogBusy || Boolean(validation)"
+          @click="calculate"
+        >
+          {{ busy ? "Розраховуємо…" : "Розрахувати кошторис" }}
+        </button>
         <button
           type="button"
           class="primary"
@@ -1249,11 +1328,8 @@ onBeforeUnmount(() => {
                 : "Зберегти замовлення й резерв"
           }}
         </button>
-        </div>
-      </fieldset>
-      <p v-if="validation" class="estimate-muted">{{ validation }}</p>
-      <p v-if="error" role="alert" class="form-message">{{ error }}</p>
-    </form>
+      </div>
+    </div>
     <p v-if="orderMessage" role="status">{{ orderMessage }}</p>
     <section v-if="savedOrder" class="form-card">
       <h2>
@@ -1377,7 +1453,16 @@ onBeforeUnmount(() => {
 .deadline-info ul { margin: 8px 0; padding-left: 20px; }
 .deadline-warning { background: #fff7e8; border-color: #e7c489; color: #714b14; }
 
-.estimate-page { max-width: 1280px; margin: 0 auto; padding: 16px 24px 32px; container-type: inline-size; color: #253c30; }
+.estimate-page { max-width: 1280px; margin: 0 auto; padding: 16px 24px 180px; container-type: inline-size; color: #253c30; }
+.estimate-fixed-actions { position: fixed; z-index: 30; right: max(24px, calc((100vw - 1280px) / 2 + 24px)); bottom: 18px; width: min(360px, calc(100vw - 48px)); padding: 14px; display: grid; gap: 10px; background: #fff; border: 1px solid #cddbd1; border-radius: 14px; box-shadow: 0 8px 30px rgba(25, 59, 43, .18); }
+.estimate-fixed-summary { display: grid; gap: 3px; }
+.estimate-fixed-summary strong { font-size: 22px; color: #254d3a; }
+.estimate-fixed-label { font-size: 12px; color: #607168; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.estimate-fixed-summary > span:last-child { font-size: 12px; line-height: 1.4; color: #607168; }
+.estimate-fixed-summary .estimate-status-warning { color: #9a5b12; }
+.estimate-fixed-summary .estimate-status-busy { color: #285d86; }
+.estimate-fixed-buttons { display: grid; gap: 7px; }
+.estimate-item-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .estimate-page .page-head { padding: 0; margin-bottom: 12px; }
 .estimate-page .page-head h1 { font-size: 24px; letter-spacing: -.4px; }
 .estimate-page .page-head p { color: #607168; font-size: 13px; line-height: 1.5; }
@@ -1449,7 +1534,13 @@ onBeforeUnmount(() => {
  .estimate-groups fieldset:has(.estimate-sheet--paspartu) { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
- .estimate-page { padding: 12px 10px 24px; }
+ .estimate-page { padding: 12px 10px 190px; }
+ .estimate-fixed-actions { right: 0; bottom: 0; width: 100%; border-radius: 14px 14px 0 0; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 10px; }
+ .estimate-fixed-summary strong { font-size: 18px; }
+ .estimate-fixed-buttons { grid-template-columns: 1fr; }
+ .estimate-fixed-buttons button { min-height: 40px; padding: 6px 8px; font-size: 12px; }
+ .estimate-fixed-summary > span:last-child { font-size: 11px; }
+ .estimate-item-actions { justify-content: flex-end; }
  .estimate-page .form-card { padding: 12px; }
  .estimate-page .page-head h1 { font-size: 21px; }
  .estimate-page input, .estimate-page select, .estimate-page textarea, .estimate-frame :deep(input) { font-size: 16px; min-height: 44px; }
