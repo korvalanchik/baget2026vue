@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEstimate, newArtwork, groups } from '../src/calculation/estimate.js'
+import { buildEstimate, newArtwork, duplicateArtwork, groups } from '../src/calculation/estimate.js'
 import { workshopSpecification, componentRoles } from '../src/calculation/workshopDocument.js'
 import { restoreOrderDraft } from '../src/calculation/orderDraft.js'
 const artwork = () => Object.assign(newArtwork('art-1'), { widthMm: 400, heightMm: 600, framePartNo: 29340, productQuantity: 2 })
@@ -174,4 +174,17 @@ test('restoring an older order defaults missing passepartout window fields', () 
   assert.equal(restored.frameSource, 'STOCK')
   assert.equal(restored.underframeSource, 'STOCK')
   assert.equal(restored.mats[0].materialSource, 'STOCK')
+})
+
+test('duplicating an artwork assigns a new id and deep-copies nested settings', () => {
+  const original = artwork()
+  original.mats = [{ partNo: 5160, quantityPerProduct: 2, materialSource: 'CUSTOMER' }]
+  original.margins.leftMm = 45
+  const copy = duplicateArtwork(original, 'art-2')
+  assert.equal(copy.id, 'art-2')
+  assert.deepEqual({ ...copy, id: original.id }, original)
+  copy.mats[0].quantityPerProduct = 3
+  copy.margins.leftMm = 60
+  assert.equal(original.mats[0].quantityPerProduct, 2)
+  assert.equal(original.margins.leftMm, 45)
 })
