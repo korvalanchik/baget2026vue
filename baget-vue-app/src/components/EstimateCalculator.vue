@@ -216,7 +216,7 @@ watch(artworks, changedDraft, { deep: true, flush: "sync" });
 watch(details, changedDraft, { deep: true, flush: "sync" });
 async function findCustomers(query = customerSearchQuery.value, generation = customerSearchGeneration) {
   query = normalizeCustomerSearchQuery(query);
-  if (!isCustomerSearchReady(query)) return;
+  if (!isCustomerSearchReady(query) || searchingCustomers.value) return;
   customerSearchController?.abort();
   const controller = new AbortController();
   customerSearchController = controller;
