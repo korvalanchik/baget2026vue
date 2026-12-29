@@ -301,6 +301,13 @@ function signOut() {
   .top-actions { gap: 6px; }
   .mobile-brand { font-size: 20px; }
 }
+.search { background: #fff; text-align: left; cursor: pointer; flex-shrink: 1; min-width: 0; }
+.search .search-placeholder { flex: 1; min-width: 0; overflow: hidden; margin-right: 0; color: #97a3b3; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 440px) {
+  .search { display: flex; width: 36px; min-width: 36px; height: 36px; justify-content: center; padding: 0; }
+  .search .search-placeholder, .search kbd { display: none; }
+  .search > span:first-child { margin: 0; }
+}
 @media (max-width: 380px) {
   .top-actions > .icon-button { display: none; }
 }
