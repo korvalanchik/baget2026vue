@@ -13,6 +13,7 @@ let searchController = null
 let searchGeneration = 0
 
 async function search(reset = true) {
+ clearTimeout(searchTimer)
  if (props.disabled) return
  const q = normalizeCustomerSearchQuery(reset ? query.value : searched.value)
  if (!isCustomerSearchReady(q)) {
