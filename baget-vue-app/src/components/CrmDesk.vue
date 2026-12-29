@@ -117,6 +117,7 @@ const fmtDate = value => value ? new Date(value.length === 10 ? value + 'T12:00:
 const api = (path, body, signal) => crm(props.session.token, path, body, signal)
 const cardPath = () => `/customers/${selected.value.customerId}/branches/${selected.value.branchNo}`
 async function board(reset = false) {
+  clearTimeout(boardSearchTimer)
   const q = normalizeCustomerSearchQuery(filters.q)
   if (q && !isCustomerSearchReady(q)) {
     searchHint.value = customerSearchHint(q)
