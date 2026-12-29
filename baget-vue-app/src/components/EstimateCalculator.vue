@@ -258,14 +258,13 @@ function handleCustomerSearchKeydown(event) {
     return;
   }
   if (event.key === "Enter") {
+    event.preventDefault();
     if (activeCustomerMatch.value >= 0 && customerMatches.value[activeCustomerMatch.value]) {
-      event.preventDefault();
       chooseCustomer(customerMatches.value[activeCustomerMatch.value]);
       return;
     }
     clearTimeout(customerSearchTimer);
     if (customerMatches.value.length) {
-      event.preventDefault();
       chooseCustomer(customerMatches.value[activeCustomerMatch.value >= 0 ? activeCustomerMatch.value : 0]);
       return;
     }
