@@ -5,7 +5,7 @@ import CrmIssuePanel from './CrmIssuePanel.vue'
 import CustomerCreditPanel from './CustomerCreditPanel.vue'
 
 import { newRequestKey } from '../services/requestKey.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import PickupActions from './PickupActions.vue'
 import { crm } from '../services/crm.js'
 import { productInvoicePdf } from '../services/productInvoices.js'
@@ -180,6 +180,12 @@ async function issued() {
  } catch (e) { error.value = e.message }
 }
 defineExpose({ refresh: () => board() })
+watch(() => props.initialCustomer, async customer => {
+  if (!customer) return
+  filters.branch = String(customer.branchNo); filters.all = true
+  await board()
+  await open(customer)
+})
 function preventLeave(event) { if (selected.value && dirty.value) { event.preventDefault(); event.returnValue = '' } }
 onBeforeUnmount(() => window.removeEventListener('beforeunload', preventLeave))
 onMounted(async () => {
