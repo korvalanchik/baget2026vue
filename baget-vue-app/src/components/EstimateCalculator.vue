@@ -301,18 +301,20 @@ async function applyInitialCustomer(customer) {
   changedDraft();
 
   if (details.address) return;
-  const query = details.phone || details.company;
-  if (!query) return;
-  try {
-    const found = await searchCustomers(props.session.token, query);
-    if (generation !== initialCustomerGeneration || String(details.custNo) !== String(custNo)) return;
-    const match = found.find(item => String(item.custNo) === String(custNo));
-    if (match?.addr1) {
-      details.address = match.addr1;
-      orderMessage.value = `Клієнта ${details.company || `№${custNo}`} та його адресу підставлено з CRM.`;
+  const queries = [...new Set([details.phone, details.company].filter(Boolean))];
+  for (const query of queries) {
+    try {
+      const found = await searchCustomers(props.session.token, query);
+      if (generation !== initialCustomerGeneration || String(details.custNo) !== String(custNo)) return;
+      const match = found.find(item => String(item.custNo) === String(custNo));
+      if (match?.addr1) {
+        details.address = match.addr1;
+        orderMessage.value = `Клієнта ${details.company || `№${custNo}`} та його адресу підставлено з CRM.`;
+        return;
+      }
+    } catch {
+      // Continue with the company lookup if the phone search is unavailable.
     }
-  } catch {
-    // The customer and phone are already selected; address lookup is best-effort.
   }
 }
 function acceptSaved(order, restore = false) {
