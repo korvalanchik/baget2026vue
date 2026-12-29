@@ -1,5 +1,5 @@
 import { apiOrigin } from "./auth.js";
-import { getCachedCatalog } from "./catalogCache.js";
+import { clearCatalogCache, getCachedCatalog } from "./catalogCache.js";
 
 async function request(token, path, method = "GET", body = null) {
   const response = await fetch(`${apiOrigin}/api${path}`, {
@@ -38,10 +38,14 @@ export async function listPaspartuArticles(token) {
   return data;
 }
 
-export function createPaspartuArticle(token, article) {
-  return request(token, "/admin/paspartu-articles", "POST", article);
+export async function createPaspartuArticle(token, article) {
+  const result = await request(token, "/admin/paspartu-articles", "POST", article);
+  clearCatalogCache(`paspartu-articles:${token}:`);
+  return result;
 }
 
-export function updatePaspartuArticle(token, id, changes) {
-  return request(token, `/admin/paspartu-articles/${encodeURIComponent(id)}`, "PUT", changes);
+export async function updatePaspartuArticle(token, id, changes) {
+  const result = await request(token, `/admin/paspartu-articles/${encodeURIComponent(id)}`, "PUT", changes);
+  clearCatalogCache(`paspartu-articles:${token}:`);
+  return result;
 }
