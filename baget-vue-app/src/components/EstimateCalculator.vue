@@ -317,6 +317,7 @@ async function saveOrder() {
     error.value = e.message;
     return;
   }
+  if (!savedOrder.value) saveLocalDraft();
   orderBusy.value = true;
   invalidate();
   try {
