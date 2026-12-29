@@ -15,6 +15,7 @@ import {
   watch,
 } from "vue";
 import { searchCustomers } from "../services/orders.js";
+import { customerSearchCharacterCount, customerSearchHint, customerSearchMinimum, CUSTOMER_SEARCH_DEBOUNCE_MS, isCustomerSearchReady, normalizeCustomerSearchQuery } from "../calculation/customerSearch.js";
 import { calculatedOrder } from "../services/calculatedOrders.js";
 import { paspartuArticles } from "../services/paspartuArticles.js";
 import { openPreliminaryOrderInvoice } from "../services/preliminaryOrderInvoice.js";
@@ -60,6 +61,8 @@ const customerMatches = ref([]);
 const customerSearchQuery = ref("");
 const customerSearchMessage = ref("");
 const searchingCustomers = ref(false);
+const activeCustomerMatch = ref(-1);
+let customerSearchController = null;
 const deadlineApprovalAgreed = ref(false);
 const approvalCutoffDate = computed(() => addWorkingDays(deadlineStart.value, 5));
 const deadlineApprovalRequired = computed(() =>
@@ -99,31 +102,24 @@ let restoring = false;
 const localDraftKey = `baget.order-draft.v1.${encodeURIComponent(props.session.nickname || props.session.name || "user")}.${encodeURIComponent(String(props.session.branch.id ?? props.session.branch.name ?? "branch"))}`;
 let draftSaveTimer = null;
 let customerSearchGeneration = 0;
-function customerSearchMinimum(query) {
-  return /[\p{L}]/u.test(query) ? 3 : 4;
-}
-function customerSearchCharacterCount(query) {
-  return Array.from(query.matchAll(/[\p{L}\p{N}]/gu)).length;
-}
 watch(
   customerSearchQuery,
   (value) => {
     clearTimeout(customerSearchTimer);
     const generation = ++customerSearchGeneration;
-    const query = value.trim();
+    customerSearchController?.abort();
+    customerSearchController = null;
+    const query = normalizeCustomerSearchQuery(value);
     customerMatches.value = [];
+    activeCustomerMatch.value = -1;
     customerSearchMessage.value = "";
     searchingCustomers.value = false;
     if (!query) return;
-    const significantCharacters = customerSearchCharacterCount(query);
-    const minLength = customerSearchMinimum(query);
-    if (significantCharacters < minLength) {
-      customerSearchMessage.value = /[\p{L}]/u.test(query)
-        ? "Введіть щонайменше 3 літери або цифри для пошуку."
-        : "Для пошуку за телефоном введіть щонайменше 4 цифри.";
+    if (!isCustomerSearchReady(query)) {
+      customerSearchMessage.value = customerSearchHint(query);
       return;
     }
-    customerSearchTimer = setTimeout(() => findCustomers(query, generation), 450);
+    customerSearchTimer = setTimeout(() => findCustomers(query, generation), CUSTOMER_SEARCH_DEBOUNCE_MS);
   },
 );
 watch(
@@ -218,29 +214,66 @@ watch(artworks, () => {
 }, { deep: true, flush: "sync" });
 watch(artworks, changedDraft, { deep: true, flush: "sync" });
 watch(details, changedDraft, { deep: true, flush: "sync" });
-async function findCustomers(query = customerSearchQuery.value.trim(), generation = customerSearchGeneration) {
-  const significantCharacters = customerSearchCharacterCount(query);
-  if (significantCharacters < customerSearchMinimum(query)) return;
+async function findCustomers(query = customerSearchQuery.value, generation = customerSearchGeneration) {
+  query = normalizeCustomerSearchQuery(query);
+  if (!isCustomerSearchReady(query)) return;
+  customerSearchController?.abort();
+  const controller = new AbortController();
+  customerSearchController = controller;
   searchingCustomers.value = true;
   customerSearchMessage.value = "";
   try {
-    const found = await searchCustomers(props.session.token, query);
+    const found = await searchCustomers(props.session.token, query, controller.signal);
     if (generation === customerSearchGeneration) {
       customerMatches.value = found;
+      activeCustomerMatch.value = -1;
       customerSearchMessage.value = found.length ? "" : "Клієнтів не знайдено.";
     }
   } catch (e) {
-    if (generation === customerSearchGeneration) {
+    if (generation === customerSearchGeneration && e.name !== "AbortError") {
       customerMatches.value = [];
+      activeCustomerMatch.value = -1;
       customerSearchMessage.value = e.message;
     }
   } finally {
-    if (generation === customerSearchGeneration) searchingCustomers.value = false;
+    if (generation === customerSearchGeneration) {
+      searchingCustomers.value = false;
+      if (customerSearchController === controller) customerSearchController = null;
+    }
+  }
+}
+function handleCustomerSearchKeydown(event) {
+  if (event.key === "Escape") {
+    customerMatches.value = [];
+    activeCustomerMatch.value = -1;
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (!customerMatches.value.length) return;
+    event.preventDefault();
+    const count = customerMatches.value.length;
+    activeCustomerMatch.value = event.key === "ArrowDown"
+      ? (activeCustomerMatch.value + 1) % count
+      : activeCustomerMatch.value <= 0 ? count - 1 : activeCustomerMatch.value - 1;
+    return;
+  }
+  if (event.key === "Enter") {
+    if (activeCustomerMatch.value >= 0 && customerMatches.value[activeCustomerMatch.value]) {
+      event.preventDefault();
+      chooseCustomer(customerMatches.value[activeCustomerMatch.value]);
+      return;
+    }
+    clearTimeout(customerSearchTimer);
+    if (customerMatches.value.length) {
+      event.preventDefault();
+      return;
+    }
+    void findCustomers(customerSearchQuery.value, customerSearchGeneration);
   }
 }
 function searchCustomersImmediately() {
   clearTimeout(customerSearchTimer);
-  void findCustomers(customerSearchQuery.value.trim(), customerSearchGeneration);
+  void findCustomers(customerSearchQuery.value, customerSearchGeneration);
 }
 function clearSelectedCustomer() {
   details.custNo = "";
@@ -248,6 +281,7 @@ function clearSelectedCustomer() {
   details.phone = "";
   details.address = "";
   customerMatches.value = [];
+  activeCustomerMatch.value = -1;
 }
 function chooseCustomer(c) {
   Object.assign(details, {
@@ -257,6 +291,7 @@ function chooseCustomer(c) {
     address: c.addr1 || "",
   });
   customerMatches.value = [];
+  activeCustomerMatch.value = -1;
   customerSearchQuery.value = "";
   customerSearchMessage.value = "";
 }
@@ -280,6 +315,8 @@ async function applyInitialCustomer(customer) {
 
   const generation = ++initialCustomerGeneration;
   customerSearchGeneration++;
+  customerSearchController?.abort();
+  customerSearchController = null;
   clearTimeout(customerSearchTimer);
   customerMatches.value = [];
   customerSearchQuery.value = "";
@@ -668,6 +705,7 @@ onBeforeUnmount(() => {
   revision++;
   controller?.abort();
   clearTimeout(customerSearchTimer);
+  customerSearchController?.abort();
   clearTimeout(draftSaveTimer);
   window.removeEventListener("beforeunload", preventOrderLeave);
 });
@@ -730,12 +768,13 @@ onBeforeUnmount(() => {
                 type="search"
                 autocomplete="off"
                 placeholder="Введіть телефон, ім’я чи назву компанії"
-                @keydown.enter.prevent="searchCustomersImmediately"
+                maxlength="100"
+                @keydown="handleCustomerSearchKeydown"
             /></label>
             <p class="customer-search-hint">Пошук запускається автоматично: від 3 символів для імені/назви або від 4 цифр для телефону.</p>
             <p v-if="searchingCustomers" class="estimate-muted" role="status">Шукаємо клієнтів…</p>
             <div v-if="customerMatches.length" class="customer-lookup-results">
-              <button v-for="c in customerMatches" :key="c.custNo" type="button" @click="chooseCustomer(c)">
+              <button v-for="(c, index) in customerMatches" :key="c.custNo" type="button" :class="{ active: activeCustomerMatch === index }" :aria-selected="activeCustomerMatch === index" @mouseenter="activeCustomerMatch = index" @click="chooseCustomer(c)">
                 <strong>{{ c.company || c.contact || ("Клієнт №" + c.custNo) }}</strong>
                 <span>{{ [c.contact && c.contact !== c.company ? c.contact : "", c.mobile || c.phone, c.addr1].filter(Boolean).join(" · ") }}</span>
               </button>
@@ -746,7 +785,7 @@ onBeforeUnmount(() => {
             <label
               >Телефон<input
                 v-model="details.phone"
-                maxlength="15"
+                maxlength="32"
                 type="tel"
                 :readonly="Boolean(savedOrder || details.custNo)"
             /></label>
