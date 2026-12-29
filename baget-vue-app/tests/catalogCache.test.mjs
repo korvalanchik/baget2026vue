@@ -66,3 +66,14 @@ test("keeps cache entries isolated by caller-provided session keys", async () =>
   assert.equal(await getCachedCatalog("profiles:user-a", async () => "A"), "A");
   assert.equal(await getCachedCatalog("profiles:user-b", async () => "B"), "B");
 });
+
+test("invalidates only entries matching the requested prefix", async () => {
+  clearCatalogCache();
+  let callsA = 0;
+  let callsB = 0;
+  await getCachedCatalog("paspartu:user-a:5160", async () => ++callsA);
+  await getCachedCatalog("paspartu:user-b:5160", async () => ++callsB);
+  clearCatalogCache("paspartu:user-a:");
+  assert.equal(await getCachedCatalog("paspartu:user-a:5160", async () => ++callsA), 2);
+  assert.equal(await getCachedCatalog("paspartu:user-b:5160", async () => ++callsB), 1);
+});
