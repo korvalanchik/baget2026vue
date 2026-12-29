@@ -675,9 +675,12 @@ function reset() {
     dueDate: "",
   });
   customerSearchGeneration++;
+  customerSearchController?.abort();
+  customerSearchController = null;
   clearTimeout(customerSearchTimer);
   searchingCustomers.value = false;
   customerMatches.value = [];
+  activeCustomerMatch.value = -1;
   customerSearchQuery.value = "";
   customerSearchMessage.value = "";
   deadlineApprovalAgreed.value = false;
