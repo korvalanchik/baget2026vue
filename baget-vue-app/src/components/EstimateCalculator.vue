@@ -519,8 +519,11 @@ let revision = 0;
 let autoCalculateTimer = null;
 const resultStale = ref(false);
 const calculationStatus = computed(() => {
-  if (validation.value) return validation.value;
+  if (validation.value) return resultStale.value
+    ? `Попередня сума неактуальна. ${validation.value}`
+    : validation.value;
   if (busy.value) return "Перераховуємо кошторис…";
+  if (error.value && resultStale.value) return "Не вдалося оновити кошторис. Попередня сума неактуальна.";
   if (resultStale.value) return "Параметри змінено. Очікуємо актуальний розрахунок.";
   return result.value ? "Кошторис актуальний" : "Кошторис ще не розраховано";
 });
@@ -566,6 +569,8 @@ const validation = computed(() => {
   }
 });
 function invalidate() {
+  clearTimeout(autoCalculateTimer);
+  autoCalculateTimer = null;
   revision++;
   controller?.abort();
   controller = null;
@@ -702,14 +707,14 @@ async function calculate() {
   }
 }
 function reset() {
+  if (savedDirty.value && !window.confirm("Очистити незбережені зміни?"))
+    return;
   clearTimeout(autoCalculateTimer);
   autoCalculateTimer = null;
   initialCustomerGeneration++;
   initialCustomerController?.abort();
   initialCustomerController = null;
   deadlineStart.value = kyivToday();
-  if (savedDirty.value && !window.confirm("Очистити незбережені зміни?"))
-    return;
   clearLocalDraft();
   savedOrder.value = null;
   savedDirty.value = false;
@@ -1295,7 +1300,7 @@ onBeforeUnmount(() => {
     </form>
     <div class="estimate-fixed-actions" aria-label="Підсумок і дії із замовленням">
       <div class="estimate-fixed-summary" aria-live="polite">
-        <span class="estimate-fixed-label">Підсумок</span>
+        <span class="estimate-fixed-label">{{ resultStale ? "Попередній підсумок" : "Підсумок" }}</span>
         <strong>{{ result ? money(result.total) : "—" }}</strong>
         <span :class="{ 'estimate-status-warning': validation || resultStale, 'estimate-status-busy': busy }">
           {{ calculationStatus }}
