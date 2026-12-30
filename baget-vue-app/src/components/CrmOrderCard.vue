@@ -13,7 +13,14 @@ const props = defineProps({
 const emit = defineEmits(['issue', 'contact', 'stop', 'busy', 'locked', 'issued', 'close', 'pickup-saved'])
 const pickupLabels = { NEEDS_NOTICE: 'потрібно повідомити', NO_ANSWER: 'не відповів', AGREED: 'домовлено про отримання', OVERDUE: 'дата отримання минула', NOTIFIED: 'повідомлено' }
 const canOpenIssue = computed(() => props.financeAllowed && (props.order.products.length || (props.order.pickupOnly && !props.order.legacy)) && (props.order.branchReadyCount > 0 || (props.order.pickupOnly && !props.order.legacy)))
-const issueLabel = computed(() => props.order.allReadyAtBranch || (props.order.pickupOnly && !props.order.legacy) ? 'Видача / оплата' : 'Видати готові')
+const issueLabel = computed(() => props.order.allReadyAtBranch || (props.order.pickupOnly && !props.order.legacy) ? 'Видача / оплата' : 'Оформити видачу готових')
+function productWord(count) {
+ const lastTwo = count % 100, last = count % 10
+ if (lastTwo >= 11 && lastTwo <= 14) return 'виробів'
+ if (last === 1) return 'виріб'
+ if (last >= 2 && last <= 4) return 'вироби'
+ return 'виробів'
+}
 function dateLabel(value) {
  if (!value) return 'Дата не вказана'
  const raw = String(value)
@@ -31,7 +38,7 @@ function issue(event) { emit('issue', { orderNo: props.order.orderNo, event }) }
   </header>
   <p v-if="order.commerceMode === 'RESELLER'" class="reseller-note">Розрахунки через {{ order.partnerName || 'фірму-посередника' }} · довідковий облік оплати клієнта</p>
   <div v-if="order.products.length" class="order-overview">
-   <span class="overview-count">{{ order.products.length }} {{ order.products.length === 1 ? 'виріб' : order.products.length < 5 ? 'вироби' : 'виробів' }}</span>
+   <span class="overview-count">{{ order.products.length }} {{ productWord(order.products.length) }}</span>
    <span v-if="order.branchReadyCount" class="overview-ready">{{ order.branchReadyCount }} готово на філії</span>
    <span v-if="order.awaitingTransferCount" class="overview-transfer">{{ order.awaitingTransferCount }} очікує передачі</span>
    <span v-if="order.workingCount" class="overview-working">{{ order.workingCount }} у роботі</span>
@@ -87,7 +94,7 @@ function issue(event) { emit('issue', { orderNo: props.order.orderNo, event }) }
 .stop-request-history{margin:8px 0;padding:8px 10px;border-left:3px solid #b76767;background:#fff7f4;border-radius:5px;font-size:12px}
 .stop-request-history p{margin:4px 0}
 .order-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.order-actions button{min-height:42px}
+.order-actions button{font:inherit;min-height:42px;padding:9px 12px;border:1px solid #bdccd4;border-radius:8px;background:#fff;color:inherit;cursor:pointer;font-size:13px;font-weight:600}.order-actions button:disabled{opacity:.5;cursor:default}.order-actions .primary{background:#185c63;border-color:#185c63;color:#fff}.order-actions .primary:hover:not(:disabled){background:#12474c}.order-more-actions .danger{color:#963d3d;border-color:#d9b2b2}
 .order-actions .primary{min-width:190px}
 .order-more-actions{position:relative;min-width:160px;margin:0;border:0;padding:0}
 .order-more-actions>summary{min-height:42px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line,#dce4e9);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
