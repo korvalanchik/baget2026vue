@@ -18,3 +18,27 @@ test('partial readiness requires ready and unfinished products', () => {
   assert.equal(groupedOrders([{ ...rows[0], location: 'CUSTOMER' }, rows[1]])[0].partial, false)
 })
 test('legacy order survives grouping without invented products', () => assert.equal(groupedOrders([{ orderNo: 1, status: 3 }])[0].products.length, 0))
+
+test('grouped orders preserve sale date and measured dimensions', () => {
+  const [order] = groupedOrders([
+    { orderNo: 42, saleDate: '2026-12-30', productId: 1, productName: 'Рама', widthMm: 300, heightMm: 400, state: 'COMPLETED', location: 'BRANCH' },
+    { orderNo: 42, saleDate: '2026-12-30', productId: 2, productName: 'Дзеркало', widthMm: 500, heightMm: 600, state: 'IN_PROGRESS', location: 'WORKSHOP' },
+  ])
+  assert.equal(order.saleDate, '2026-12-30')
+  assert.equal(order.products[0].widthMm, 300)
+  assert.equal(order.products[0].heightMm, 400)
+  assert.equal(order.productCount, 2)
+  assert.equal(order.branchReadyCount, 1)
+  assert.equal(order.workingCount, 1)
+  assert.equal(order.partial, true)
+  assert.equal(order.allReadyAtBranch, false)
+})
+test('whole order is ready only when every remaining product is completed at branch without pending transfer', () => {
+  const [order] = groupedOrders([
+    { orderNo: 43, productId: 1, state: 'COMPLETED', location: 'BRANCH' },
+    { orderNo: 43, productId: 2, state: 'COMPLETED', location: 'BRANCH', pending: 'WAREHOUSE' },
+  ])
+  assert.equal(order.branchReadyCount, 1)
+  assert.equal(order.awaitingTransferCount, 1)
+  assert.equal(order.allReadyAtBranch, false)
+})
