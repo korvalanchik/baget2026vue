@@ -13,7 +13,7 @@ const props = defineProps({
 const emit = defineEmits(['issue', 'contact', 'stop', 'busy', 'locked', 'issued', 'close', 'pickup-saved'])
 const pickupLabels = { NEEDS_NOTICE: 'потрібно повідомити', NO_ANSWER: 'не відповів', AGREED: 'домовлено про отримання', OVERDUE: 'дата отримання минула', NOTIFIED: 'повідомлено' }
 const canOpenIssue = computed(() => props.financeAllowed && (props.order.products.length || (props.order.pickupOnly && !props.order.legacy)) && (props.order.branchReadyCount > 0 || (props.order.pickupOnly && !props.order.legacy)))
-const issueLabel = computed(() => props.order.allReadyAtBranch ? 'Видача / оплата' : 'Видати готові')
+const issueLabel = computed(() => props.order.allReadyAtBranch || (props.order.pickupOnly && !props.order.legacy) ? 'Видача / оплата' : 'Видати готові')
 function dateLabel(value) {
  if (!value) return 'Дата не вказана'
  const raw = String(value)
