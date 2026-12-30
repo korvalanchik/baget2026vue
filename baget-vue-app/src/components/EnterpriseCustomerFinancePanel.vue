@@ -1,6 +1,5 @@
 <script setup>
 import CashAccountPicker from './CashAccountPicker.vue'
-import CustomerCreditPanel from './CustomerCreditPanel.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { customerPayments } from '../services/customerPayments.js'
 import { newRequestKey } from '../services/requestKey.js'
@@ -129,7 +128,6 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
       </details>
       <p v-if="!data.invoices.length">Відкритих рахунків немає. Це не означає, що всі замовлення вже розраховано.</p>
 
-      <details><summary>Умови відстрочки</summary><CustomerCreditPanel v-if="context" :session="session" :customer-id="Number(context.customerId)" :branch-no="Number(context.branchNo)" @changed="emit('paid')" /></details>
       <details @toggle="onLedgerToggle"><summary>Історія руху коштів</summary>
         <p v-if="ledgerBusy && !ledgerItems.length" role="status">Завантажуємо історію…</p>
         <div v-if="ledgerItems.length" class="table-scroll"><table><thead><tr><th>Дата</th><th>Напрям</th><th>Сума</th><th>Операція</th><th>Примітка</th></tr></thead><tbody><tr v-for="(e, index) in ledgerItems" :key="index"><td>{{ new Date(e.date).toLocaleString('uk-UA') }}</td><td>{{ e.direction === 'IN' ? 'Надходження' : 'Списання / нарахування' }}</td><td>{{ money(e.amount) }}</td><td>{{ e.sourceType }}</td><td>{{ e.comment }}</td></tr></tbody></table></div>
