@@ -175,7 +175,7 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
           <label>Примітка<input v-model="note" maxlength="2000" placeholder="Спосіб оплати / номер платежу"></label>
         </template>
         <p v-if="invoice" class="payment-total">До проведення: {{ money(Number(amount || 0) + Number(allocation || 0)) }}. Після операції залишиться: {{ money(Math.max(0, Number(invoice.debt) - Number(amount || 0) - Number(allocation || 0))) }}.</p>
-        <button type="submit" class="pay-submit" :disabled="busy || (Number(amount) > 0 && (!cashAccount || (cashAccountKind === 'BANK' && !paymentInstrument)))">{{ Number(amount) > 0 ? `Прийняти ${money(amount)}` : 'Зарахувати аванс' }}</button>
+        <button type="submit" class="pay-submit" :disabled="busy || (Number(amount || 0) + (invoice ? Number(allocation || 0) : 0) <= 0) || (Number(amount) > 0 && (!cashAccount || (cashAccountKind === 'BANK' && !paymentInstrument)))">{{ Number(amount) > 0 ? `Прийняти ${money(amount)}` : 'Зарахувати аванс' }}</button>
         <button type="button" @click="opened = false">Скасувати</button>
       </fieldset></form>
       <details :open="!invoiceId"><summary>Рахунки клієнта · {{ data.invoices.length }}</summary>
