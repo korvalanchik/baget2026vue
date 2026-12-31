@@ -3,7 +3,7 @@ import CashAccountPicker from './CashAccountPicker.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { customerPayments } from '../services/customerPayments.js'
 import { newRequestKey } from '../services/requestKey.js'
-import { paymentAmounts } from '../calculation/customerPayment.js'
+import { paymentAmounts, paymentRemainder } from '../calculation/customerPayment.js'
 import { normalizeInvoicePaymentPayload } from '../calculation/billing.js'
 const props = defineProps({ session: { type: Object, required: true }, customerId: { type: Number, default: null }, branchNo: { type: Number, default: null }, orderNo: { type: Number, default: null }, invoiceId: { type: Number, default: null } })
 const emit = defineEmits(['paid', 'busy'])
@@ -74,6 +74,7 @@ function selectQuickAccount(account) {
   paymentInstrument.value = account.kind === 'BANK' ? 'CARD_POS' : ''
 }
 watch([cashAccount, cashAccountKind, paymentInstrument], () => {
+  if (cashAccountKind.value === 'CASH' && paymentInstrument.value) paymentInstrument.value = ''
   if (!cashAccount.value) return
   try { localStorage.setItem(preferenceKey.value, JSON.stringify({ cashAccountId: Number(cashAccount.value), paymentInstrument: paymentInstrument.value })) } catch { /* Preferences are optional; payment must remain available. */ }
 })
@@ -81,12 +82,12 @@ function open(i = null, focus = true) {
   if (busy.value || pending.value) return
   const preferences = readPaymentPreferences()
   invoice.value = i; allocation.value = String(i ? Math.min(Number(i.debt), Number(data.value.availableAdvance)) : 0)
-  amount.value = String(i ? Math.max(0, Math.round((Number(i.debt) - Number(allocation.value)) * 100) / 100) : 0)
+  amount.value = String(i ? paymentRemainder(i.debt, allocation.value) : 0)
   cashAccount.value = preferences?.cashAccountId ?? null; cashAccountKind.value = null; paymentInstrument.value = preferences?.paymentInstrument || ''
   note.value = ''; error.value = ''; notice.value = ''; opened.value = true; advancedOpen.value = !i
   if (focus) nextTick(() => paymentForm.value?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
 }
-function remainder() { amount.value = String(Math.max(0, Math.round((Number(invoice.value.debt) - Number(allocation.value || 0)) * 100) / 100)) }
+function remainder() { if (invoice.value) amount.value = String(paymentRemainder(invoice.value.debt, allocation.value || '0')) }
 async function save() {
   if (busy.value) return
   busy.value = true; error.value = ''; emit('busy', true)
@@ -136,16 +137,8 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
             </button>
           </div>
           <CashAccountPicker v-model="cashAccount" v-model:kind="cashAccountKind" :session="session" :branch-no="context.branchNo" :disabled="busy" :show-select="advancedOpen" @options="onCashOptions" />
-          <label v-if="cashAccountKind === 'BANK' && advancedOpen">Засіб оплати
-            <select v-model="paymentInstrument" required>
-              <option disabled value="">Оберіть фактичний засіб оплати</option>
-              <option value="CARD_POS">Картка через POS-термінал (ЕПЗ)</option>
-              <option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option>
-              <option value="QR_TRANSFER">Переказ через QR-код</option>
-              <option value="BANK_TRANSFER">Переказ на банківський рахунок</option>
-            </select>
-          </label>
-          <p v-if="cashAccountKind === 'BANK' && !advancedOpen && paymentInstrument !== 'CARD_POS'" class="muted">Для банківського рахунку в розширених налаштуваннях можна обрати інший засіб оплати.</p>
+          <p v-if="cashAccountKind === 'BANK' && paymentInstrument" class="muted">Засіб оплати: {{ paymentInstrument === 'CARD_POS' ? 'Картка через POS' : paymentInstrument === 'INTERNET_ACQUIRING' ? 'Інтернет-еквайринг' : paymentInstrument === 'QR_TRANSFER' ? 'QR-переказ' : 'Банківський переказ' }}.</p>
+          <p v-if="cashAccountKind === 'BANK' && !paymentInstrument" class="muted">Оберіть фактичний засіб оплати в розширених налаштуваннях.</p>
         </template>
         <details v-if="invoice" class="advanced-payment" :open="advancedOpen" @toggle="advancedOpen = $event.target.open">
           <summary>Розширені налаштування платежу</summary>
@@ -163,9 +156,25 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
           </label>
           <label>Примітка<input v-model="note" maxlength="2000" placeholder="Спосіб оплати / номер платежу"></label>
         </details>
-        <p v-else>Аванс клієнта: {{ money(amount) }}.</p>
+        <template v-else>
+          <label>Сума авансу<input v-model="amount" type="number" min="0" step="0.01" required></label>
+          <div v-if="Number(amount) > 0" class="quick-methods">
+            <button v-for="account in cashAccounts" :key="account.id" type="button" :class="{ chosen: Number(cashAccount) === Number(account.id) }" @click="selectQuickAccount(account)">{{ account.kind === 'BANK' ? 'Картка / POS' : 'Готівка' }} · {{ account.name }}</button>
+          </div>
+          <CashAccountPicker v-if="Number(amount) > 0" v-model="cashAccount" v-model:kind="cashAccountKind" :session="session" :branch-no="context.branchNo" :disabled="busy" :show-select="true" @options="onCashOptions" />
+          <label v-if="Number(amount) > 0 && cashAccountKind === 'BANK'">Засіб оплати
+            <select v-model="paymentInstrument" required>
+              <option disabled value="">Оберіть фактичний засіб оплати</option>
+              <option value="CARD_POS">Картка через POS-термінал (ЕПЗ)</option>
+              <option value="INTERNET_ACQUIRING">Інтернет-еквайринг</option>
+              <option value="QR_TRANSFER">Переказ через QR-код</option>
+              <option value="BANK_TRANSFER">Переказ на банківський рахунок</option>
+            </select>
+          </label>
+          <label>Примітка<input v-model="note" maxlength="2000" placeholder="Спосіб оплати / номер платежу"></label>
+        </template>
         <p v-if="invoice" class="payment-total">До проведення: {{ money(Number(amount || 0) + Number(allocation || 0)) }}. Після операції залишиться: {{ money(Math.max(0, Number(invoice.debt) - Number(amount || 0) - Number(allocation || 0))) }}.</p>
-        <button type="submit" class="pay-submit">{{ Number(amount) > 0 ? `Прийняти ${money(amount)}` : 'Зарахувати аванс' }}</button>
+        <button type="submit" class="pay-submit" :disabled="busy || (Number(amount) > 0 && (!cashAccount || (cashAccountKind === 'BANK' && !paymentInstrument)))">{{ Number(amount) > 0 ? `Прийняти ${money(amount)}` : 'Зарахувати аванс' }}</button>
         <button type="button" @click="opened = false">Скасувати</button>
       </fieldset></form>
       <details :open="!invoiceId"><summary>Рахунки клієнта · {{ data.invoices.length }}</summary>
