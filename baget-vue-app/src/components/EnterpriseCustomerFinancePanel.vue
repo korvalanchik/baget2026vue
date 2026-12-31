@@ -81,6 +81,7 @@ watch([cashAccount, cashAccountKind, paymentInstrument], () => {
 function open(i = null, focus = true) {
   if (busy.value || pending.value) return
   const preferences = readPaymentPreferences()
+  cashAccounts.value = []
   invoice.value = i; allocation.value = String(i ? Math.min(Number(i.debt), Number(data.value.availableAdvance)) : 0)
   amount.value = String(i ? paymentRemainder(i.debt, allocation.value) : 0)
   cashAccount.value = preferences?.cashAccountId ?? null; cashAccountKind.value = null; paymentInstrument.value = preferences?.paymentInstrument || ''
