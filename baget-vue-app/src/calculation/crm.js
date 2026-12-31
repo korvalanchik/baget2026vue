@@ -18,13 +18,23 @@ export function contactPayload(form, key, revision) {
 export function groupedOrders(rows) {
   const groups = new Map()
   for (const row of rows) {
-    if (!groups.has(row.orderNo)) groups.set(row.orderNo, { orderNo: row.orderNo, status: row.status, commerceMode: row.commerceMode, partnerName: row.partnerName, products: [], partial: false })
+    if (!groups.has(row.orderNo)) groups.set(row.orderNo, { orderNo: row.orderNo, status: row.status, saleDate: row.saleDate, commerceMode: row.commerceMode, partnerName: row.partnerName, products: [], partial: false })
     if (row.productId) groups.get(row.orderNo).products.push(row)
   }
   for (const order of groups.values()) {
-    const ready = order.products.filter(p => p.state === 'COMPLETED' && p.location !== 'CUSTOMER').length
-    const working = order.products.filter(p => !['COMPLETED', 'STOPPED'].includes(p.state) && p.location !== 'CUSTOMER').length
-    order.partial = ready > 0 && working > 0
+    const products = order.products
+    const ready = products.filter(p => p.state === 'COMPLETED' && p.location !== 'CUSTOMER').length
+    const branchReady = products.filter(p => p.state === 'COMPLETED' && p.location === 'BRANCH' && !p.pending).length
+    const working = products.filter(p => !['COMPLETED', 'STOPPED'].includes(p.state) && p.location !== 'CUSTOMER').length
+    const stopped = products.filter(p => p.state === 'STOPPED' && p.location !== 'CUSTOMER').length
+    order.productCount = products.length
+    order.readyCount = ready
+    order.branchReadyCount = branchReady
+    order.awaitingTransferCount = products.filter(p => p.state === 'COMPLETED' && p.location !== 'CUSTOMER' && !(p.location === 'BRANCH' && !p.pending)).length
+    order.workingCount = working
+    order.stoppedCount = stopped
+    order.allReadyAtBranch = products.length > 0 && branchReady === products.length
+    order.partial = branchReady > 0 && branchReady < products.length
   }
   return [...groups.values()]
 }
