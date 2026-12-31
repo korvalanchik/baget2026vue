@@ -13,7 +13,7 @@ async function load() {
   const query = props.branchNo ? `branch=${encodeURIComponent(props.branchNo)}` : `invoice=${encodeURIComponent(props.invoiceId)}`
   const data = await cashApi(props.session.token, '/payment-options?' + query)
   if (current === generation) { rows.value = data; emit('options', data); const selected = data.find(item => String(item.id) === String(props.modelValue)); if (selected) emit('update:kind', selected.kind); else { emit('update:modelValue', null); emit('update:kind', null) } if (!data.length) error.value = 'Немає налаштованої каси / рахунку. Адміністратор має створити їх і встановити початковий залишок.' }
- } catch (e) { if (current === generation) { error.value = e.message; emit('options', []) } } finally { if (current === generation) busy.value = false }
+ } catch (e) { if (current === generation) { error.value = e.message; emit('options', []); emit('update:modelValue', null); emit('update:kind', null) } } finally { if (current === generation) busy.value = false }
 }
 watch(() => [props.branchNo, props.invoiceId, props.session.token], load, { immediate: true })
 </script>
