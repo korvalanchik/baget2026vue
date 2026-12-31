@@ -130,7 +130,7 @@ watch(() => [props.customerId, props.branchNo, props.orderNo, props.invoiceId], 
           <p>Рахунок може охоплювати кілька виробів. Оплата зараховується на весь рахунок.</p>
           <div class="quick-summary"><div><span>До сплати</span><strong>{{ money(invoice.debt) }}</strong></div><div><span>Зарахувати з авансу</span><strong>{{ money(allocation) }}</strong></div><div><span>Новими коштами</span><strong>{{ money(amount) }}</strong></div></div>
         </template>
-        <template v-if="Number(amount) > 0">
+        <template v-if="invoice && Number(amount) > 0">
           <p class="payment-method-label">Як отримано кошти?</p>
           <div class="quick-methods">
             <button v-for="account in cashAccounts" :key="account.id" type="button" :class="{ chosen: Number(cashAccount) === Number(account.id) }" @click="selectQuickAccount(account)">
