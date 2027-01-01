@@ -19,8 +19,8 @@ const selected = computed(() => (data.value?.products || []).filter(p => chosen.
 // Products already handed to the customer are excluded; every other active product
 // must be eligible before offering the whole-order selection.
 const remainingProducts = computed(() => (data.value?.products || []).filter(p => p.location !== 'CUSTOMER'))
-const issuableRemainingProducts = computed(() => remainingProducts.value.filter(p => p.canIssue))
-const canSelectWholeOrder = computed(() => remainingProducts.value.length > 0 && issuableRemainingProducts.value.length === remainingProducts.value.length)
+const selectableRemainingProducts = computed(() => remainingProducts.value.filter(p => !p.blocked))
+const canSelectWholeOrder = computed(() => remainingProducts.value.length > 0 && selectableRemainingProducts.value.length === remainingProducts.value.length)
 const selectedAmount = computed(() => {
  if (!selected.value.length || selected.value.some(p => p.amount == null)) return null
  return selected.value.reduce((sum, p) => sum + Number(p.amount), 0)
@@ -44,19 +44,25 @@ const invoiceGroups = computed(() => {
 const external = computed(() => selected.value.some(p => p.payment?.externalSettlement))
 const isFinanceOpen = payment => !!finance.value && (finance.value === payment || (payment?.invoiceId != null && finance.value.invoiceId === payment.invoiceId && finance.value.customerId === payment.customerId))
 const money = n => Number(n || 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const canSave = computed(() => selected.value.length > 0 && (!external.value || checked.value))
+const paymentGroupToOpen = computed(() => invoiceGroups.value.find(group => group.products.some(p => chosen.value.includes(p.id)) && group.payment?.invoiceId != null && !group.payment.externalSettlement && !group.payment.canIssue && Number(group.payment.debt) > 0))
+const missingInvoice = computed(() => selected.value.some(p => !p.payment?.externalSettlement && !p.payment?.invoiceId))
+const canSave = computed(() => selected.value.length > 0 && selected.value.every(p => p.payment?.canIssue) && (!external.value || checked.value))
 function setBusy(value) { busy.value = value; emit('busy', value || financeBusy.value) }
 function paymentBusy(value) { financeBusy.value = value; emit('busy', value || busy.value); if (!value && refreshAfterPayment) { refreshAfterPayment = false; load() } }
 function paymentSaved() { refreshAfterPayment = true; if (!financeBusy.value) { refreshAfterPayment = false; load() } }
 async function refresh() {
  data.value = await crm(props.session.token, path)
- chosen.value = chosen.value.filter(id => data.value.products.some(p => p.id === id && p.canIssue))
+ chosen.value = chosen.value.filter(id => data.value.products.some(p => p.id === id && !p.blocked))
  checked.value = false; confirm.value = false
- if (!initialApplied && props.initialProductId) { initialApplied = true; focusProduct(props.initialProductId) }
+ if (!initialApplied && props.initialProductId) {
+  initialApplied = true
+  focusProduct(props.initialProductId)
+  if (canSelectWholeOrder.value) chosen.value = selectableRemainingProducts.value.map(p => p.id)
+ }
 }
 function selectWholeOrder() {
  if (blocked.value || pending.value || confirm.value || !canSelectWholeOrder.value) return
- chosen.value = remainingProducts.value.map(p => p.id)
+ chosen.value = selectableRemainingProducts.value.map(p => p.id)
  checked.value = false
 }
 
@@ -64,7 +70,7 @@ function focusProduct(id) {
  const p = data.value?.products.find(p => p.id === id)
  if (!p) { error.value = 'Виріб більше не входить до складу замовлення'; return }
  focused.value = id
- if (p.canIssue && !chosen.value.includes(id)) chosen.value.push(id)
+ if (!p.blocked && !chosen.value.includes(id)) chosen.value.push(id)
  confirm.value = false
 }
 async function scan(token) {
@@ -81,7 +87,13 @@ async function load() {
  setBusy(true); error.value = ''
  try { pending.value = JSON.parse(sessionStorage.getItem(key) || 'null'); await refresh() } catch (e) { error.value = e.message } finally { setBusy(false) }
 }
-function review() { if (!blocked.value && canSave.value && !pending.value) confirm.value = true }
+function startPickup() {
+ if (blocked.value || pending.value || !selected.value.length) return
+ if (paymentGroupToOpen.value) { openFinance(paymentGroupToOpen.value.payment); return }
+ if (missingInvoice.value) { error.value = 'Для одного або кількох виробів ще не оформлено остаточний рахунок. Зверніться до бухгалтера.'; return }
+ if (!canSave.value) { error.value = 'Спочатку завершіть оплату вибраних рахунків або підтвердіть розрахунок із посередником.'; return }
+ confirm.value = true
+}
 async function issue() {
  if (blocked.value) return
  setBusy(true); error.value = ''; notice.value = ''
@@ -116,9 +128,9 @@ onMounted(load)
    <fieldset :disabled="blocked || !!pending || confirm"><legend>Що забирає клієнт</legend>
     <div v-if="remainingProducts.length" class="bulk-actions">
      <div>
-      <strong>Доступно до видачі: {{ issuableRemainingProducts.length }} із {{ remainingProducts.length }}</strong>
-      <p v-if="canSelectWholeOrder">Усі вироби, що залишилися, готові. Можна вибрати все замовлення одразу.</p>
-      <p v-else>Не всі вироби доступні для видачі через стан виробництва або розрахунків. Виберіть доступні окремо.</p>
+      <strong>Готово до вибору: {{ selectableRemainingProducts.length }} із {{ remainingProducts.length }}</strong>
+      <p v-if="canSelectWholeOrder">Усі вироби, що залишилися, готові до вибору. Оплату рахунків перевіримо окремо.</p>
+      <p v-else>Частина виробів ще не готова або заблокована виробництвом. Виберіть доступні окремо.</p>
      </div>
      <button v-if="canSelectWholeOrder" type="button" :disabled="blocked" @click="selectWholeOrder">Вибрати все замовлення ({{ remainingProducts.length }})</button>
     </div>
@@ -136,9 +148,10 @@ onMounted(load)
      <article v-for="p in group.products" :key="p.id" :class="['product', { focused: focused === p.id }]">
       <p v-if="focused === p.id" class="scan-mark">Виріб з QR-коду</p>
       <p v-if="!group.sharedLocation">Місце: {{ locations[p.location] || p.location }}<span v-if="p.pending"> → {{ locations[p.pending] || p.pending }} (передача не завершена)</span></p>
-      <label class="choice"><input v-model="chosen" type="checkbox" :value="p.id" :disabled="!p.canIssue"><strong>{{ p.productName }} · виріб № {{ p.id }}</strong></label>
+      <label class="choice"><input v-model="chosen" type="checkbox" :value="p.id" :disabled="!!p.blocked"><strong>{{ p.productName }} · виріб № {{ p.id }}</strong></label>
       <p v-if="p.widthMm && p.heightMm">{{ p.widthMm }} × {{ p.heightMm }} мм<span v-if="p.amount != null"> · вартість виробу {{ money(p.amount) }} грн</span></p>
       <p v-if="p.blocked" class="muted">{{ p.blocked }}</p>
+      <p v-else-if="p.payment && !p.payment.canIssue && !p.payment.externalSettlement" class="muted">{{ p.payment.message || 'Для видачі потрібна оплата рахунку.' }}</p>
      </article>
     </section>
     <label v-if="external" class="choice"><input v-model="checked" type="checkbox"> Я перевірив розрахунок клієнта з посередником і підтверджую видачу</label>
@@ -152,7 +165,7 @@ onMounted(load)
    <p class="muted">Залишок показано за рахунком, який може охоплювати кілька виробів. Доступний аванс потрібно явно зарахувати через оплату.</p>
    <div v-if="finance && !pending && !confirm" class="finance"><CustomerFinancePanel :key="`${finance.customerId}-${finance.invoiceId || orderNo}`" :session="session" :customer-id="Number(finance.customerId)" :branch-no="Number(customer.branchNo)" :order-no="orderNo" :invoice-id="finance.invoiceId ? Number(finance.invoiceId) : null" @busy="paymentBusy" @paid="paymentSaved" /></div>
    <div v-if="confirm && !pending" class="confirmation"><strong>Підтвердіть фактичну передачу клієнту</strong><ul><li v-for="p in selected" :key="p.id">{{ p.productName }} · № {{ p.id }}</li></ul><p>В історії буде збережено, хто й коли видав ці вироби.</p><button :disabled="blocked" @click="issue">Підтвердити видачу</button><button :disabled="blocked" @click="confirm = false">Повернутися до вибору</button></div>
-   <button v-else-if="!pending" class="primary" :disabled="blocked || !canSave" @click="review">Видати клієнту ({{ selected.length }})</button>
+   <button v-else-if="!pending" class="primary" :disabled="blocked || !selected.length" @click="startPickup">{{ paymentGroupToOpen ? `Оплатити рахунок № ${paymentGroupToOpen.payment.invoiceNo} та продовжити` : (selected.length === remainingProducts.length ? `Оплатити та видати все замовлення (${selected.length})` : `Оплатити та видати вибрані вироби (${selected.length})`) }}</button>
   </template>
  </section>
 </template>
