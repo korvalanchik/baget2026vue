@@ -13,3 +13,9 @@ export function paymentAmounts(amount, allocation, debt, available) {
   if (debt != null && cash + advance > moneyCents(debt)) throw new Error('Сума перевищує борг. Надлишок внесіть окремим авансом.')
   return { amount: cash / 100, allocationAmount: advance / 100 }
 }
+
+export function paymentRemainder(debt, allocation) {
+  const total = moneyCents(debt), advance = moneyCents(allocation)
+  if (advance > total) throw new Error('Сума авансу перевищує борг рахунку.')
+  return (total - advance) / 100
+}
