@@ -57,7 +57,6 @@ async function refresh() {
  if (!initialApplied && props.initialProductId) {
   initialApplied = true
   focusProduct(props.initialProductId)
-  if (canSelectWholeOrder.value) chosen.value = selectableRemainingProducts.value.map(p => p.id)
  }
 }
 function selectWholeOrder() {
@@ -132,7 +131,7 @@ onMounted(load)
       <p v-if="canSelectWholeOrder">Усі вироби, що залишилися, готові до вибору. Оплату рахунків перевіримо окремо.</p>
       <p v-else>Частина виробів ще не готова або заблокована виробництвом. Виберіть доступні окремо.</p>
      </div>
-     <button v-if="canSelectWholeOrder" type="button" :disabled="blocked" @click="selectWholeOrder">Вибрати все замовлення ({{ remainingProducts.length }})</button>
+     <button v-if="canSelectWholeOrder && selected.length < selectableRemainingProducts.length" type="button" :disabled="blocked" @click="selectWholeOrder">Вибрати все замовлення ({{ remainingProducts.length }})</button>
     </div>
     <section v-for="group in invoiceGroups" :key="group.key" class="invoice-group">
      <div v-if="group.payment" class="invoice-summary">
